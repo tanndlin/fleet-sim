@@ -1,0 +1,112 @@
+def githubStatus(String state, String description, String context = 'Jenkins') {
+    sh """
+    curl -sL \\
+    -X POST \\
+    -H "Accept: application/vnd.github+json" \\
+    -H "Authorization: Bearer \$GITHUB_TOKEN" \\
+    -H "X-GitHub-Api-Version: 2022-11-28" \\
+    https://api.github.com/repos/tanndlin/fleet-sim/statuses/\$GIT_COMMIT \\
+    -d '{"state":"${state}","description":"${description}","context":"${context}"}'
+    """
+}
+
+pipeline {
+    agent any
+
+    options {
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    environment {
+        GITHUB_TOKEN = credentials('GITHUB_TOKEN')
+        DOCKER_VOLS = '-v jenkins_jenkins_home:/var/jenkins_home -v cargo-registry-cache:/usr/local/cargo/registry'
+        RUST_IMAGE = 'rust:1.100'
+    }
+
+    stages {
+        stage('Report pending') {
+            steps {
+                githubStatus('pending', 'Build in progress')
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh '''
+                docker pull $RUST_IMAGE
+                docker run --rm $DOCKER_VOLS -w $WORKSPACE $RUST_IMAGE \
+                    sh -c "cargo build --all-targets"
+                '''
+            }
+        }
+
+        stage('Checks') {
+            parallel {
+                stage('Format') {
+                    steps {
+                        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                            sh '''
+                            docker run --rm $DOCKER_VOLS -w $WORKSPACE $RUST_IMAGE \
+                                sh -c "rustup component add rustfmt && cargo fmt -- --check"
+                            '''
+                        }
+                    }
+                }
+
+                stage('Lint') {
+                    steps {
+                        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                            sh '''
+                            docker run --rm $DOCKER_VOLS -w $WORKSPACE $RUST_IMAGE \
+                                sh -c "rustup component add clippy && cargo clippy --all-targets --target-dir target/clippy -- -D warnings -D clippy::pedantic"
+                            '''
+                        }
+                    }
+                }
+
+                stage('Test') {
+                    steps {
+                        sh '''
+                        docker run --rm $DOCKER_VOLS -w $WORKSPACE $RUST_IMAGE \
+                            sh -c "curl -LsSf https://get.nexte.st/latest/linux | tar zxf - -C /usr/local/cargo/bin \
+                                && cargo nextest run --profile ci"
+                        '''
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: true, testResults: 'target/nextest/ci/junit.xml'
+                        }
+                    }
+                }
+
+                stage('Coverage') {
+                    steps {
+                        sh '''
+                        docker run --rm $DOCKER_VOLS -w $WORKSPACE $RUST_IMAGE \
+                            sh -c "curl -LsSf https://github.com/xd009642/tarpaulin/releases/latest/download/cargo-tarpaulin-x86_64-unknown-linux-gnu.tar.gz | tar zxf - -C /usr/local/cargo/bin \
+                                && cargo tarpaulin --engine llvm --skip-clean --target-dir target/tarpaulin --out Xml --output-dir target/tarpaulin"
+                        '''
+                    }
+                    post {
+                        success {
+                            recordCoverage(
+                                tools: [[parser: 'COBERTURA', pattern: 'target/tarpaulin/cobertura.xml']],
+                                sourceCodeRetention: 'EVERY_BUILD'
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            githubStatus('success', 'Build succeeded')
+        }
+        unsuccessful {
+            githubStatus('failure', 'Build failed')
+        }
+    }
+}
