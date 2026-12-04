@@ -1,1 +1,4 @@
 /target
+
+# LaTeX (Tectonic) build output
+/doc/build

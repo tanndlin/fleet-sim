@@ -1,0 +1,16 @@
+{
+  "latex-workshop.latex.tools": [
+    {
+      "name": "just-pdf",
+      "command": "just",
+      "args": ["pdf"]
+    }
+  ],
+  "latex-workshop.latex.recipes": [
+    { "name": "tectonic (just pdf)", "tools": ["just-pdf"] }
+  ],
+  "latex-workshop.latex.recipe.default": "first",
+  "latex-workshop.latex.outDir": "%DIR%/build",
+  "latex-workshop.latex.autoBuild.run": "onSave",
+  "latex-workshop.view.pdf.viewer": "tab"
+}

@@ -97,6 +97,38 @@ pipeline {
                         }
                     }
                 }
+
+                stage('Design doc') {
+                    steps {
+                        sh '''
+                        docker run --rm $DOCKER_VOLS -v tectonic-cache:/root/.cache/Tectonic -w $WORKSPACE $RUST_IMAGE \
+                            sh -c "curl -LsSf https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz | tar zxf - -C /usr/local/bin \
+                                && mkdir -p doc/build \
+                                && tectonic -X compile doc/design.tex --outdir doc/build"
+                        '''
+                    }
+                    post {
+                        success {
+                            archiveArtifacts artifacts: 'doc/build/design.pdf', fingerprint: true
+                            script {
+                                // Publish the latest PDF to the design-doc branch (master only)
+                                if (env.GIT_BRANCH ==~ /(origin\/)?master/) {
+                                    sh '''
+                                    PUBLISH_DIR=$(mktemp -d)
+                                    trap 'rm -rf "$PUBLISH_DIR"' EXIT
+                                    cp doc/build/design.pdf "$PUBLISH_DIR/"
+                                    cd "$PUBLISH_DIR"
+                                    git init -q -b design-doc
+                                    git add design.pdf
+                                    git -c user.name="Jenkins" -c user.email="jenkins@localhost" \
+                                        commit -q -m "Design doc from $GIT_COMMIT"
+                                    git push -q -f "https://x-access-token:$GITHUB_TOKEN@github.com/tanndlin/fleet-sim.git" design-doc
+                                    '''
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
