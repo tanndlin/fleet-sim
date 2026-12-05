@@ -93,22 +93,65 @@ const ALREADY_AT_DESTINATION_STEPS: &[Step] = &[
     },
 ];
 
+const INIT_FIRST_AND_ONCE_STEPS: &[Step] = &[
+    Step {
+        note: "rejected: tick before init",
+        command: r#"{"command":"tick","parameters":{}}"#,
+        response: r#"{"status":"error","payload":{"message":"simulation not initialized"}}"#,
+    },
+    Step {
+        note: "init",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+    },
+    Step {
+        note: "rejected: second init",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":1}]}}"#,
+        response: r#"{"status":"error","payload":{"message":"simulation already initialized"}}"#,
+    },
+    Step {
+        note: "state is unchanged by the rejected init",
+        command: r#"{"command":"get_state","parameters":{}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+    },
+];
+
+const FAILED_INIT_CAN_BE_RETRIED_STEPS: &[Step] = &[
+    Step {
+        note: "rejected: invalid travel_times",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,5]],"vessels":[{"id":"v1","location":0}]}}"#,
+        response: r#"{"status":"error","payload":{"message":"travel_times[1][1] must be 0"}}"#,
+    },
+    Step {
+        note: "corrected init succeeds",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+    },
+];
+
 #[test]
-#[ignore = "engine not implemented"]
 fn example_scenario() {
     run_scenario(EXAMPLE_STEPS);
 }
 
 #[test]
-#[ignore = "engine not implemented"]
 fn not_idle_error_names_vessel() {
     run_scenario(NOT_IDLE_NAMES_VESSEL_STEPS);
 }
 
 #[test]
-#[ignore = "engine not implemented"]
 fn already_at_destination_error() {
     run_scenario(ALREADY_AT_DESTINATION_STEPS);
+}
+
+#[test]
+fn init_must_come_first_and_only_once() {
+    run_scenario(INIT_FIRST_AND_ONCE_STEPS);
+}
+
+#[test]
+fn failed_init_can_be_retried() {
+    run_scenario(FAILED_INIT_CAN_BE_RETRIED_STEPS);
 }
 
 fn run_scenario(steps: &[Step]) {
