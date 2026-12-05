@@ -176,6 +176,13 @@
                 \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
                 \item The \texttt{vessel\_id} must be a valid, known id.
                 \item The destination must be in range of the specified vessel.
+                \item The destination must not be the vessel's current location.
+            \end{itemize}
+
+        \subsubsection{Errors}
+            \begin{itemize}
+                \item Vessel not \texttt{idle}: \texttt{vessel <id> is not idle}
+                \item Destination is the current location: \texttt{vessel <id> is already at destination <destination>}
             \end{itemize}
 
         \subsubsection{Body}
@@ -188,6 +195,10 @@
                 };
             }
             \end{minted}
+
+        \subsubsection{Arrival}
+            A \texttt{set\_destination} issued at tick $T$ sets the vessel's \texttt{arrives\_at\_tick} to
+            $T + \texttt{travel\_times[current\_location][destination]}$.
 
     \subsection{get\_state}
         \textbf{Gets the current planned state}.
