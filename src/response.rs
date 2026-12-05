@@ -52,7 +52,7 @@ impl From<&str> for ErrorPayload {
 mod test {
     use super::*;
 
-    fn written(response: Response) -> String {
+    fn written(response: &Response) -> String {
         let mut buf = Vec::new();
         response.write_to(&mut buf).unwrap();
         String::from_utf8(buf).unwrap()
@@ -61,7 +61,7 @@ mod test {
     #[test]
     fn ok_response_format() {
         assert_eq!(
-            written(Response::Ok(WorldState {})),
+            written(&Response::Ok(WorldState {})),
             "{\"status\":\"ok\",\"payload\":{}}\n"
         );
     }
@@ -69,7 +69,7 @@ mod test {
     #[test]
     fn error_response_format() {
         assert_eq!(
-            written(Response::Error("bad input".into())),
+            written(&Response::Error("bad input".into())),
             "{\"status\":\"error\",\"payload\":{\"message\":\"bad input\"}}\n"
         );
     }
