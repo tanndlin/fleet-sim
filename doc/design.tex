@@ -1,7 +1,7 @@
 \documentclass{article}
 \usepackage{minted}
 
-\title{Fleet Sim - Design Document Rev. 1}
+\title{Fleet Sim - Design Document Rev. 2}
 \author{Tanner Sandlin}
 \date{}
 
@@ -57,6 +57,14 @@
             updates the \textbf{planned state}.
         \end{itemize}
         \item A \texttt{set\_destination} command on a vessel in \texttt{transit} will report an error, and will have no effect on the state.
+    \end{itemize}
+
+\section{Docks}
+    \textbf{Locations where the vessels can load/unload cargo}
+    \begin{itemize}
+        \item Docks have limited throughput, which is the maximum number of cargo operations a dock can do in a single tick.
+        \item Cargo is represented by its destination. There is no distinction between 2 cargo with the same destination.
+        \item Vessels load from dock inventory, and can unload at \textit{any} dock.
     \end{itemize}
 
 \section{Protocol}
