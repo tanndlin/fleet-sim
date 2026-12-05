@@ -25,6 +25,8 @@
         \item Takes commands in JSON format from \texttt{stdin} and responds to commands through \texttt{stdout}.
         \item Commands are executed in the order they are received.
         \item The \textbf{Planned State} is updated before the response is written.
+        \item Within one \textbf{Planned State}, the last accepted command for a vessel wins, replacing whatever earlier commands planned for it.
+        \item A redundant command is a no-op, not an error: if the state it asks for is already reflected in the \textbf{Planned State}, nothing changes and an \texttt{OkResponse} is returned.
     \end{itemize}
 
     \subsubsection{States}
@@ -208,7 +210,6 @@
         \subsubsection{Effects}
             \begin{itemize}
                 \item Sets the vessel's \textbf{planned state} to \texttt{transit} from its \textbf{committed} location to the destination.
-                \item Overrides any \texttt{set\_destination} or \texttt{dock} issued earlier in the same \textbf{planned state}.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -261,8 +262,6 @@
         \subsubsection{Effects}
             \begin{itemize}
                 \item Sets the vessel's \textbf{planned state} to docked at its \textbf{committed} location.
-                \item Overrides any \texttt{set\_destination} issued earlier in the same \textbf{planned state}.
-                \item Overridable by a later \texttt{set\_destination} before the next tick.
             \end{itemize}
         
         \subsubsection{Errors}
