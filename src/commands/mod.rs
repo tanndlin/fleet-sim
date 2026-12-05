@@ -1,14 +1,133 @@
-use crate::commands::{
-    get_state_command::GetStateCommand, set_destination_command::SetDestinationCommand,
-    tick_command::TickCommand,
+use std::str::FromStr;
+
+use serde::Deserialize;
+
+pub use crate::commands::{
+    get_state_command::GetStateCommand, init_command::InitCommand,
+    set_destination_command::SetDestinationCommand, tick_command::TickCommand,
 };
 
 mod get_state_command;
+mod init_command;
 mod set_destination_command;
 mod tick_command;
 
+/// A command read from stdin, deserialized from
+/// `{"command": "<name>", "parameters": {...}}`.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(
+    tag = "command",
+    content = "parameters",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 pub enum Command {
+    Init(InitCommand),
     Tick(TickCommand),
     SetDestination(SetDestinationCommand),
     GetState(GetStateCommand),
+}
+
+impl FromStr for Command {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        serde_json::from_str(s).map_err(|e| format!("invalid command: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::commands::init_command::VesselInit;
+    use crate::util::{LocationIndex, Tick};
+
+    #[test]
+    fn parses_init() {
+        let cmd: Command = r#"{"command":"init","parameters":{
+            "travel_times":[[0,3],[3,0]],
+            "vessels":[{"id":"a","location":1}]
+        }}"#
+        .parse()
+        .unwrap();
+
+        assert_eq!(
+            cmd,
+            Command::Init(InitCommand {
+                travel_times: vec![vec![Tick(0), Tick(3)], vec![Tick(3), Tick(0)]],
+                vessels: vec![VesselInit {
+                    id: "a".to_string(),
+                    location: LocationIndex(1),
+                }],
+            })
+        );
+    }
+
+    #[test]
+    fn parses_tick() {
+        let cmd: Command = r#"{"command":"tick","parameters":{}}"#.parse().unwrap();
+        assert_eq!(cmd, Command::Tick(TickCommand {}));
+    }
+
+    #[test]
+    fn parses_get_state() {
+        let cmd: Command = r#"{"command":"get_state","parameters":{}}"#.parse().unwrap();
+        assert_eq!(cmd, Command::GetState(GetStateCommand {}));
+    }
+
+    #[test]
+    fn parses_set_destination() {
+        let cmd: Command =
+            r#"{"command":"set_destination","parameters":{"vessel_id":"a","destination":2}}"#
+                .parse()
+                .unwrap();
+
+        assert_eq!(
+            cmd,
+            Command::SetDestination(SetDestinationCommand {
+                vessel_id: "a".to_string(),
+                destination: LocationIndex(2),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_command() {
+        assert!(
+            "{\"command\":\"fly\",\"parameters\":{}}"
+                .parse::<Command>()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_missing_parameters() {
+        assert!("{\"command\":\"tick\"}".parse::<Command>().is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_parameter() {
+        let result = r#"{"command":"set_destination","parameters":{"vessel_id":"a","location":2}}"#
+            .parse::<Command>();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_top_level_field() {
+        let result = r#"{"command":"tick","parameters":{},"extra":1}"#.parse::<Command>();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_negative_location() {
+        let result =
+            r#"{"command":"set_destination","parameters":{"vessel_id":"a","destination":-1}}"#
+                .parse::<Command>();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_json() {
+        assert!("not json".parse::<Command>().is_err());
+    }
 }

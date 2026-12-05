@@ -1,5 +1,6 @@
 use std::io::{self, BufRead};
 
+use crate::commands::Command;
 use crate::response::{ErrorPayload, Response};
 use crate::world_state::WorldState;
 
@@ -17,8 +18,14 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn handle_input(_line: &str) -> Result<WorldState, ErrorPayload> {
-    todo!()
+fn handle_input(line: &str) -> Result<WorldState, ErrorPayload> {
+    let command: Command = line.parse()?;
+    match command {
+        Command::Init(_) => todo!("init"),
+        Command::Tick(_) => todo!("tick"),
+        Command::SetDestination(_) => todo!("set_destination"),
+        Command::GetState(_) => todo!("get_state"),
+    }
 }
 
 #[cfg(test)]

@@ -1,4 +1,10 @@
+use serde::Deserialize;
+
+use crate::util::LocationIndex;
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetDestinationCommand {
-    vessel_id: String,
-    location: usize,
+    pub vessel_id: String,
+    pub destination: LocationIndex,
 }

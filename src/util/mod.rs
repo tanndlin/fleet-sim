@@ -1,2 +1,7 @@
-pub struct Tick(u64);
-pub struct LocationIndex(usize);
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Tick(pub u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct LocationIndex(pub usize);
