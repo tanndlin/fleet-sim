@@ -137,10 +137,15 @@
 
     \subsection{init}
         \textbf{Must be the first command}. Initializes the simulation and returns the state of the world at \texttt{tick} 0.
-        \subsubsection{Invariants}
+        \subsubsection{Preconditions}
             \begin{itemize}
-                \item Can only be sent once, all following \texttt{init} commands will return an error.
                 \item Must be first, any commands sent before the first \texttt{init} command will return an error.
+                \item Can only succeed once, all following \texttt{init} commands will return an error.
+            \end{itemize}
+
+        \subsubsection{Effects}
+            \begin{itemize}
+                \item Initializes the simulation at \texttt{tick} 0 with the given travel times and vessels.
                 \item An \texttt{init} that fails validation leaves the simulation uninitialized, so a corrected \texttt{init} may be sent.
             \end{itemize}
 
@@ -192,12 +197,18 @@
 
     \subsection{set\_destination}
         \textbf{Commands a vessel to travel to a location}.
-        \subsubsection{Invariants}
+        \subsubsection{Preconditions}
             \begin{itemize}
-                \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
                 \item The \texttt{vessel\_id} must be a valid, known id.
+                \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
                 \item The destination must be in range of the specified vessel.
                 \item The destination must not be the vessel's current location.
+            \end{itemize}
+
+        \subsubsection{Effects}
+            \begin{itemize}
+                \item Sets the vessel's \textbf{planned state} to \texttt{transit} from its \textbf{committed} location to the destination.
+                \item Overrides any \texttt{set\_destination} or \texttt{dock} issued earlier in the same \textbf{planned state}.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -241,12 +252,17 @@
 
     \subsection{dock}
         \textbf{Parks the vessel at its current location}.
-        \subsubsection{Invariants}
+        \subsubsection{Preconditions}
             \begin{itemize}
-                \item Sets the vessel's \textbf{planned state} to docked.
-                \item Valid if the vessel's \textbf{committed state} is \texttt{idle}.
-                \item Overridable by \texttt{set\_destination} before the next tick.
-                \item Overrides any \texttt{set\_destination} issued earlier in the same \textbf{planned state}; the vessel docks at its \textbf{committed} location.
+                \item The \texttt{vessel\_id} must be a valid, known id.
+                \item The vessel's \textbf{committed state} must be \texttt{idle}.
+            \end{itemize}
+
+        \subsubsection{Effects}
+            \begin{itemize}
+                \item Sets the vessel's \textbf{planned state} to docked at its \textbf{committed} location.
+                \item Overrides any \texttt{set\_destination} issued earlier in the same \textbf{planned state}.
+                \item Overridable by a later \texttt{set\_destination} before the next tick.
             \end{itemize}
         
         \subsubsection{Errors}
