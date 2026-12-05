@@ -133,6 +133,19 @@
             \begin{itemize}
                 \item Can only be sent once, all following \texttt{init} commands will return an error.
                 \item Must be first, any commands sent before the first \texttt{init} command will return an error.
+                \item An \texttt{init} that fails validation leaves the simulation uninitialized, so a corrected \texttt{init} may be sent.
+            \end{itemize}
+
+        \subsubsection{Errors}
+            \begin{itemize}
+                \item Any command other than \texttt{init} before initialization: \texttt{simulation not initialized}
+                \item \texttt{init} after initialization: \texttt{simulation already initialized}
+                \item \texttt{travel\_times} is empty: \texttt{travel\_times must not be empty}
+                \item \texttt{travel\_times} is not square: \texttt{travel\_times must be an NxN matrix}
+                \item Nonzero diagonal: \texttt{travel\_times[<i>][<i>] must be 0}
+                \item Zero off the diagonal: \texttt{travel\_times[<i>][<j>] must be positive}
+                \item Vessel location is not a valid index: \texttt{vessel <id> location <location> is out of range}
+                \item Repeated vessel id: \texttt{duplicate vessel id <id>}
             \end{itemize}
 
         \subsubsection{Body}
@@ -180,9 +193,13 @@
             \end{itemize}
 
         \subsubsection{Errors}
+            Checked in this order; the first failure is reported.
             \begin{itemize}
+                \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
                 \item Vessel not \texttt{idle}: \texttt{vessel <id> is not idle}
+                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Destination is the current location: \texttt{vessel <id> is already at destination <destination>}
+                \item Arrival tick exceeds the maximum tick: \texttt{arrival tick for vessel <id> overflows}
             \end{itemize}
 
         \subsubsection{Body}
