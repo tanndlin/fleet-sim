@@ -47,7 +47,10 @@ impl From<&str> for ErrorPayload {
 
 #[cfg(test)]
 mod test {
+    use std::collections::BTreeMap;
+
     use super::*;
+    use crate::util::Tick;
 
     fn written(response: &Response) -> String {
         let mut buf = Vec::new();
@@ -58,8 +61,11 @@ mod test {
     #[test]
     fn ok_response_format() {
         assert_eq!(
-            written(&Response::Ok(WorldState {})),
-            "{\"status\":\"ok\",\"payload\":{}}\n"
+            written(&Response::Ok(WorldState {
+                tick: Tick(3),
+                vessels: BTreeMap::new(),
+            })),
+            "{\"status\":\"ok\",\"payload\":{\"tick\":3,\"vessels\":{}}}\n"
         );
     }
 

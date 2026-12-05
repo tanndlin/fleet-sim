@@ -2,10 +2,12 @@ use std::io::{self, BufRead, Write};
 
 use crate::commands::Command;
 use crate::response::{ErrorPayload, Response};
+use crate::simulation::Simulation;
 use crate::world_state::WorldState;
 
 mod commands;
 mod response;
+mod simulation;
 mod util;
 mod world_state;
 
@@ -13,28 +15,54 @@ fn main() -> io::Result<()> {
     run(io::stdin().lock(), io::stdout().lock())
 }
 
-/// Decodes lossily so invalid UTF-8 gets an error response instead of ending the process.
 fn run(input: impl BufRead, mut output: impl Write) -> io::Result<()> {
-    for bytes in input.split(b'\n') {
-        let bytes = bytes?;
-        let line = String::from_utf8_lossy(&bytes);
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        Response::from(handle_input(line)).write_to(&mut output)?;
+    let mut lines = lines(input);
+    let Some(mut simulation) = wait_for_init(&mut lines, &mut output)? else {
+        return Ok(());
+    };
+    for line in lines {
+        Response::from(handle_input(&mut simulation, &line?)).write_to(&mut output)?;
     }
     Ok(())
 }
 
-fn handle_input(line: &str) -> Result<WorldState, ErrorPayload> {
-    let command: Command = line.parse()?;
-    match command {
-        Command::Init(_) => todo!("init"),
-        Command::Tick(_) => todo!("tick"),
-        Command::SetDestination(_) => todo!("set_destination"),
-        Command::GetState(_) => todo!("get_state"),
+/// Decodes lossily so invalid UTF-8 gets an error response instead of ending the process.
+fn lines(input: impl BufRead) -> impl Iterator<Item = io::Result<String>> {
+    input
+        .split(b'\n')
+        .map(|bytes| bytes.map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned()))
+        .filter(|line| !matches!(line, Ok(line) if line.is_empty()))
+}
+
+fn wait_for_init(
+    lines: &mut impl Iterator<Item = io::Result<String>>,
+    output: &mut impl Write,
+) -> io::Result<Option<Simulation>> {
+    for line in lines {
+        let result = match line?.parse::<Command>() {
+            Ok(Command::Init(command)) => Simulation::try_from(command),
+            Ok(_) => Err("simulation not initialized".to_string()),
+            Err(message) => Err(message),
+        };
+        match result {
+            Ok(simulation) => {
+                Response::Ok(simulation.state().clone()).write_to(&mut *output)?;
+                return Ok(Some(simulation));
+            }
+            Err(message) => Response::Error(message.into()).write_to(&mut *output)?,
+        }
     }
+    Ok(None)
+}
+
+fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, ErrorPayload> {
+    let state = match line.parse::<Command>()? {
+        Command::Init(_) => return Err("simulation already initialized".into()),
+        Command::Tick(_) => simulation.tick(),
+        Command::SetDestination(command) => simulation.set_destination(command)?,
+        Command::GetState(_) => simulation.state(),
+    };
+    Ok(state.clone())
 }
 
 #[cfg(test)]
