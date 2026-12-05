@@ -9,19 +9,20 @@
 
 \maketitle
 
-\section{Abstract}
+\begin{abstract}
     A headless discrete-time simulation engine for a fleet of vessels driven by external commands over stdin/stdout JSON protocol.
+\end{abstract}
 
 
 \section{Architecture}
 
 \subsection{Stack}
-    A pure Rust CLI process, with and Serde for parsing $stdin$/$stdout$.
+    A pure Rust CLI process, using Serde for parsing \texttt{stdin}/\texttt{stdout}.
 
 \subsection{Engine}
     \begin{itemize}
         \item Calculates the state of the world/simulation discretely every tick with a time step of $T$.
-        \item Takes commands in JSON format from $stdin$ and responds to commands from $stdout$.
+        \item Takes commands in JSON format from \texttt{stdin} and responds to commands through \texttt{stdout}.
         \item Commands are executed in the order they are received.
         \item The \textbf{Planned State} is updated before the response is written.
     \end{itemize}
@@ -32,67 +33,172 @@
         \begin{itemize}
             \item \textbf{Committed State}: The discrete state of the world at a given tick, once committed, this state cannot change any further.
             \item \textbf{Planned State}: The continuous state of the simulation derived from the last committed state, plus any
-        new commands given from $stdin$. This state becomes the new committed state once $tick$ is called.
+        new commands given from \texttt{stdin}. This state becomes the new committed state once \texttt{tick} is called.
         \end{itemize}
     
     \subsubsection{Ticks}
         \begin{itemize}
-            \item Each $tick$ command advances the simulation by exactly one time step, coverting the planned state to the new committed state.
-            \item A vessel repoting $idle$ may be commanded at anytime, including the same tick it arrives.
+            \item Each \texttt{tick} command advances the simulation by exactly one time step, converting the planned state to the new committed state.
+            \item A vessel reporting \texttt{idle} may be commanded at any time, including the same tick it arrives.
             \begin{itemize}
-                \item \textbf{A veseel that arrives at tick $T$ reports $idle$ at tick $T$}. It does not report transit on the tick it arrives.
+                \item \textbf{A vessel that arrives at tick $T$ reports \texttt{idle} at tick $T$}. It does not report transit on the tick it arrives.
             \end{itemize}
         \end{itemize}
  
 \section{Vessels}
     \textbf{The main focus of the simulation}. Vessels are the agents that the engine creates, manipulates, and destroys.
     \begin{itemize}
-        \item A vessel that is $idle$ can be commanded.
-        \item A vessel only becomes idle if it reported itself as $idle$ at the last \textbf{committed state}.
-        \item A vessel that is $idle$ and is not commanded between 2 \textbf{committed states} stays $idle$.
-        \item A vessel that is $idle$ may be commanded and many times as the user wants during that \textbf{planned state}.
+        \item A vessel that is \texttt{idle} can be commanded.
+        \item A vessel only becomes idle if it reported itself as \texttt{idle} at the last \textbf{committed state}.
+        \item A vessel that is \texttt{idle} and is not commanded between 2 \textbf{committed states} stays \texttt{idle}.
+        \item A vessel that is \texttt{idle} may be commanded as many times as the user wants during that \textbf{planned state}.
         \begin{itemize}
-            \item Each following $set\_destination$ command in the same \textbf{planned state} overrides the last one, and
+            \item Each following \texttt{set\_destination} command in the same \textbf{planned state} overrides the last one, and
             updates the \textbf{planned state}.
         \end{itemize}
-        \item A $set\_destination$ command on a vessel in $transit$ will report an error, and will have no affect on the state.
+        \item A \texttt{set\_destination} command on a vessel in \texttt{transit} will report an error, and will have no effect on the state.
     \end{itemize}
 
-\section{Supported Commands}
-    The JSON format of commands will be described as TypeScript interfaces.
+\section{Protocol}
+    All messages sent in through \texttt{stdin} and out through \texttt{stdout} are JSON. The JSON format 
+    of commands will be described as TypeScript interfaces.
 
-    Each command adheres to the following structure:
-    \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
+    \subsection{Common Types}
+        The following type aliases are used throughout the protocol.
+        \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
+        type Tick = number;          // Non negative integer
+        type LocationIndex = number; // A valid index into travel_times
+        \end{minted}
+
+    \subsection{Commands}
+        Each command adheres to the following structure:
+        \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
         interface Command<T> {
             command: string;
             parameters: T;
         }
-    \end{minted}
+        \end{minted}
 
-    \subsection{init}
-        \textbf{Must be the first command}. Initializes the simluation and returns the state of the world at $tick$ 0.
+    \subsection{Responses}
+        All responses to \texttt{stdout} will be one of the following 2 forms.
+
+        \paragraph{Ok}
+        \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
+        interface OkResponse {
+            status: "ok";
+            payload: WorldState;
+        }
+
+        interface WorldState {
+            tick: Tick;
+            vessels: Record<string, VesselState>;
+        }
+
+        type VesselState = IdleVesselState | TransitVesselState;
+
+        interface IdleVesselState {
+            state: "idle";
+            location: LocationIndex;
+        }
+
+        interface TransitVesselState {
+            state: "transit";
+            from: LocationIndex;
+            to: LocationIndex;
+            arrives_at_tick: Tick;
+        }
+        \end{minted}
+
         \begin{itemize}
-            \item Can only be sent once, all following $init$ commands will return an error.
-            \item Must be first, any commands sent before the first $init$ command will return an error.
+            \item \texttt{arrives\_at\_tick}: The tick $T$ when the vessel will arrive, and transition to an \texttt{idle} state.
         \end{itemize}
 
+        \paragraph{Error}
+        \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
+        interface ErrorResponse {
+            status: "error";
+            payload: {
+                message: string;
+            };
+        }
+        \end{minted}
+
+\section{Supported Commands}
+
+    \subsection{init}
+        \textbf{Must be the first command}. Initializes the simulation and returns the state of the world at \texttt{tick} 0.
+        \subsubsection{Invariants}
+            \begin{itemize}
+                \item Can only be sent once, all following \texttt{init} commands will return an error.
+                \item Must be first, any commands sent before the first \texttt{init} command will return an error.
+            \end{itemize}
+
         \subsubsection{Body}
-            \begin{minted}[frame=single, gobble=16, fontsize=\small]{typescript}
-                interface InitCommand {
-                    command: "init";
-                    parameters: {
-                        travel_times: number[][];
-                        vessels: {
-                            id: string;
-                            location: number;
-                        }[];
-                    };
-                }
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface InitCommand {
+                command: "init";
+                parameters: {
+                    travel_times: Tick[][];
+                    vessels: {
+                        id: string;
+                        location: LocationIndex;
+                    }[];
+                };
+            }
             \end{minted}
 
             \begin{itemize}
-                \item \texttt{travel\_times}: An $N \times N$ matrix.
+                \item \textbf{travel\_times}: An $N \times N$ matrix. \texttt{travel\_times[i][j]} is the number of ticks it takes
+                to travel from $i$ to $j$. Diagonals must be 0, and all non-diagonal numbers must be positive integers.
+                \item \textbf{vessels}: A list of \texttt{id} and \texttt{location} pairs. Each vessel starts idle at the given location index.
             \end{itemize}
+
+    \subsection{tick}
+        \textbf{Advances the simulation by one time step}.
+
+        \subsubsection{Body}
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface TickCommand {
+                command: "tick";
+                parameters: {};
+            }
+            \end{minted}
+
         \subsubsection{Returns}
+            An \texttt{OkResponse} whose payload is the new \textbf{committed state}.
+
+    \subsection{set\_destination}
+        \textbf{Commands a vessel to travel to a location}.
+        \subsubsection{Invariants}
+            \begin{itemize}
+                \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
+                \item The \texttt{vessel\_id} must be a valid, known id.
+                \item The destination must be in range of the specified vessel.
+            \end{itemize}
+
+        \subsubsection{Body}
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface SetDestinationCommand {
+                command: "set_destination";
+                parameters: {
+                    vessel_id: string;
+                    destination: LocationIndex;
+                };
+            }
+            \end{minted}
+
+    \subsection{get\_state}
+        \textbf{Gets the current planned state}.
+        
+        \subsubsection{Body}
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface GetStateCommand {
+                command: "get_state";
+                parameters: {};
+            }
+            \end{minted}
+
+        \subsubsection{Returns}
+            An \texttt{OkResponse} whose payload is the current \textbf{planned state}.
 
 \end{document}
