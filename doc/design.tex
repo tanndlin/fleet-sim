@@ -81,6 +81,8 @@
 
     \subsection{Responses}
         All responses to \texttt{stdout} will be one of the following 2 forms.
+        Unless a command explicitly states otherwise, a successful command returns an \texttt{OkResponse}
+        whose payload is the \textbf{planned state} after that command has been applied.
 
         \paragraph{Ok}
         \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
