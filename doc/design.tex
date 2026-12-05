@@ -204,12 +204,12 @@
                 \item The \texttt{vessel\_id} must be a valid, known id.
                 \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
                 \item The destination must be in range of the specified vessel.
-                \item The destination must not be the vessel's current location.
             \end{itemize}
 
         \subsubsection{Effects}
             \begin{itemize}
                 \item Sets the vessel's \textbf{planned state} to \texttt{transit} from its \textbf{committed} location to the destination.
+                \item If the destination is the vessel's \textbf{committed} location, the \textbf{planned state} becomes \texttt{idle} at that location; a no-op if it is already \texttt{idle} there.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -218,7 +218,6 @@
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
                 \item Vessel not \texttt{idle}: \texttt{vessel <id> is not idle}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
-                \item Destination is the current location: \texttt{vessel <id> is already at destination <destination>}
                 \item Arrival tick exceeds the maximum tick: \texttt{arrival tick for vessel <id> overflows}
             \end{itemize}
 

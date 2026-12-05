@@ -76,10 +76,10 @@ impl Simulation {
             return Err(format!("destination {} is out of range", destination.0));
         }
         if destination == location {
-            return Err(format!(
-                "vessel {vessel_id} is already at destination {}",
-                destination.0
-            ));
+            self.planned
+                .vessels
+                .insert(vessel_id, VesselState::Idle { location });
+            return Ok(&self.planned);
         }
 
         let travel_time = self.travel_times[location.0][destination.0];
@@ -305,12 +305,18 @@ mod test {
     }
 
     #[test]
-    fn set_destination_rejects_current_location() {
+    fn set_destination_to_current_location_is_noop() {
         let mut sim = two_vessels();
-        assert_eq!(
-            send(&mut sim, "v1", 0).unwrap_err(),
-            "vessel v1 is already at destination 0"
-        );
+        let before = sim.state().clone();
+        assert_eq!(send(&mut sim, "v1", 0).unwrap(), before);
+    }
+
+    #[test]
+    fn set_destination_to_current_location_cancels_plan() {
+        let mut sim = two_vessels();
+        send(&mut sim, "v1", 2).unwrap();
+        send(&mut sim, "v1", 0).unwrap();
+        assert_eq!(vessel(&sim, "v1"), idle(0));
     }
 
     #[test]
@@ -332,7 +338,7 @@ mod test {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 1).unwrap();
         let before = sim.state().clone();
-        send(&mut sim, "v1", 0).unwrap_err();
+        send(&mut sim, "v1", 3).unwrap_err();
         send(&mut sim, "v9", 0).unwrap_err();
         assert_eq!(sim.state(), &before);
     }

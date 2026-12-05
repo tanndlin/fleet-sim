@@ -80,16 +80,26 @@ const NOT_IDLE_NAMES_VESSEL_STEPS: &[Step] = &[
     },
 ];
 
-const ALREADY_AT_DESTINATION_STEPS: &[Step] = &[
+const SET_DESTINATION_TO_CURRENT_LOCATION_STEPS: &[Step] = &[
     Step {
         note: "init with 2 locations and 1 vessel",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
     },
     Step {
-        note: "rejected: v1 is already at location 0",
+        note: "no-op: v1 is already at location 0",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":0}}"#,
-        response: r#"{"status":"error","payload":{"message":"vessel v1 is already at destination 0"}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+    },
+    Step {
+        note: "send v1 to location 1",
+        command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":1}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":2}}}}"#,
+    },
+    Step {
+        note: "sending v1 back to location 0 cancels the planned trip",
+        command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":0}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
     },
 ];
 
@@ -140,8 +150,8 @@ fn not_idle_error_names_vessel() {
 }
 
 #[test]
-fn already_at_destination_error() {
-    run_scenario(ALREADY_AT_DESTINATION_STEPS);
+fn set_destination_to_current_location() {
+    run_scenario(SET_DESTINATION_TO_CURRENT_LOCATION_STEPS);
 }
 
 #[test]
