@@ -1,6 +1,7 @@
 \documentclass{article}
+\usepackage{minted}
 
-\title{Fleet Sim - Design Document}
+\title{Fleet Sim - Design Document Rev. 1}
 \author{Tanner Sandlin}
 \date{}
 
@@ -9,7 +10,71 @@
 \maketitle
 
 \section{Abstract}
-A headless discrete-time simulation engine for a fleet of vessels driven by external commands over stdin/stdout JSON protocol.
+    A headless discrete-time simulation engine for a fleet of vessels driven by external commands over stdin/stdout JSON protocol.
 
+
+\section{Architecture}
+
+\subsection{Stack}
+    A pure Rust CLI process, with and Serde for parsing $stdin$/$stdout$.
+
+\subsection{Engine}
+    \begin{itemize}
+        \item Calculates the state of the world/simulation discretely every tick with a time step of $T$.
+        \item Takes commands in JSON format from $stdin$ and responds to commands from $stdout$.
+        \item Commands are executed in the order they are received.
+        \item The \textbf{Planned State} is updated before the response is written.
+    \end{itemize}
+
+    \subsubsection{States}
+        There are 2 distinct states: \textbf{Planned State} and \textbf{Committed State}. 
+        
+        \begin{itemize}
+            \item \textbf{Committed State}: The discrete state of the world at a given tick, once committed, this state cannot change any further.
+            \item \textbf{Planned State}: The continuous state of the simulation derived from the last committed state, plus any
+        new commands given from $stdin$. This state becomes the new committed state once $tick$ is called.
+        \end{itemize}
+    
+    \subsubsection{Ticks}
+        \begin{itemize}
+            \item Each $tick$ command advances the simulation by exactly one time step, coverting the planned state to the new committed state.
+            \item A vessel repoting $idle$ may be commanded at anytime, including the same tick it arrives.
+            \begin{itemize}
+                \item \textbf{A veseel that arrives at tick $T$ reports $idle$ at tick $T$}. It does not report transit on the tick it arrives.
+            \end{itemize}
+        \end{itemize}
+ 
+\section{Vessels}
+    \textbf{The main focus of the simulation}. Vessels are the agents that the engine creates, manipulates, and destroys.
+    \begin{itemize}
+        \item A vessel that is $idle$ can be commanded.
+        \item A vessel only becomes idle if it reported itself as $idle$ at the last \textbf{committed state}.
+        \item A vessel that is $idle$ and is not commanded between 2 \textbf{committed states} stays $idle$.
+        \item A vessel that is $idle$ may be commanded and many times as the user wants during that \textbf{planned state}.
+        \begin{itemize}
+            \item Each following $set\_destination$ command in the same \textbf{planned state} overrides the last one, and
+            updates the \textbf{planned state}.
+        \end{itemize}
+        \item A $set\_destination$ command on a vessel in $transit$ will report an error, and will have no affect on the state.
+    \end{itemize}
+
+\section{Supported Commands}
+    \subsection{init}
+        \textbf{Must be the first command}. Initializes the simluation and returns the state of the world at $tick$ 0.
+        \begin{itemize}
+            \item Can only be sent once, all following $init$ commands will return an error.
+            \item Must be first, any commands sent before the first $init$ command will return an error.
+        \end{itemize}
+
+        \subsubsection{Body}
+            \begin{minted}[frame=single, linenos=true, tabsize=2, breaklines=true]{json}
+                {
+                "name": "Alice",
+                "age": 30,
+                "active": true,
+                "roles": ["admin", "editor"]
+                }
+            \end{minted}
+        \subsubsection{Returns}
 
 \end{document}
