@@ -4,8 +4,6 @@ use serde::Serialize;
 
 use crate::world_state::WorldState;
 
-/// A response written to stdout, serialized as
-/// `{"status": "ok" | "error", "payload": ...}`.
 #[derive(Serialize)]
 #[serde(tag = "status", content = "payload", rename_all = "lowercase")]
 pub enum Response {
@@ -14,7 +12,6 @@ pub enum Response {
 }
 
 impl Response {
-    /// Writes the response as a single line of JSON and flushes the writer.
     pub fn write_to(&self, mut writer: impl Write) -> io::Result<()> {
         serde_json::to_writer(&mut writer, self)?;
         writer.write_all(b"\n")?;

@@ -12,8 +12,6 @@ mod init_command;
 mod set_destination_command;
 mod tick_command;
 
-/// A command read from stdin, deserialized from
-/// `{"command": "<name>", "parameters": {...}}`.
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(
     tag = "command",
