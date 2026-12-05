@@ -34,6 +34,7 @@ fn lines(input: impl BufRead) -> impl Iterator<Item = io::Result<String>> {
         .filter(|line| !matches!(line, Ok(line) if line.is_empty()))
 }
 
+/// Returns `None` if input ends before a valid `init`, which is a clean exit, not an error.
 fn wait_for_init(
     lines: &mut impl Iterator<Item = io::Result<String>>,
     output: &mut impl Write,
