@@ -101,10 +101,11 @@ pipeline {
                 stage('Design doc') {
                     steps {
                         sh '''
-                        docker run --rm $DOCKER_VOLS -v tectonic-cache:/root/.cache/Tectonic -w $WORKSPACE $RUST_IMAGE \
-                            sh -c "curl -LsSf https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz | tar zxf - -C /usr/local/bin \
+                        docker run --rm $DOCKER_VOLS -v tectonic-cache:/root/.cache/Tectonic -e DEBIAN_FRONTEND=noninteractive -w $WORKSPACE $RUST_IMAGE \
+                            sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-pygments \
+                                && curl -LsSf https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz | tar zxf - -C /usr/local/bin \
                                 && mkdir -p doc/build \
-                                && tectonic -X compile doc/design.tex --outdir doc/build"
+                                && tectonic -X compile doc/design.tex --outdir doc/build -Z shell-escape"
                         '''
                     }
                     post {

@@ -59,6 +59,16 @@
     \end{itemize}
 
 \section{Supported Commands}
+    The JSON format of commands will be described as TypeScript interfaces.
+
+    Each command adheres to the following structure:
+    \begin{minted}[frame=single, gobble=8, fontsize=\small]{typescript}
+        interface Command<T> {
+            command: string;
+            parameters: T;
+        }
+    \end{minted}
+
     \subsection{init}
         \textbf{Must be the first command}. Initializes the simluation and returns the state of the world at $tick$ 0.
         \begin{itemize}
@@ -67,14 +77,22 @@
         \end{itemize}
 
         \subsubsection{Body}
-            \begin{minted}[frame=single, linenos=true, tabsize=2, breaklines=true]{json}
-                {
-                "name": "Alice",
-                "age": 30,
-                "active": true,
-                "roles": ["admin", "editor"]
+            \begin{minted}[frame=single, gobble=16, fontsize=\small]{typescript}
+                interface InitCommand {
+                    command: "init";
+                    parameters: {
+                        travel_times: number[][];
+                        vessels: {
+                            id: string;
+                            location: number;
+                        }[];
+                    };
                 }
             \end{minted}
+
+            \begin{itemize}
+                \item \texttt{travel\_times}: An $N \times N$ matrix.
+            \end{itemize}
         \subsubsection{Returns}
 
 \end{document}
