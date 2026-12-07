@@ -67,6 +67,7 @@
         \item Every location has a dock.
         \item Any number of vessels may be docked at the same dock.
         \item Docks have limited throughput, which is the maximum number of cargo operations a dock can do in a single tick.
+        \item Each \texttt{load}, \texttt{unload} and \texttt{swap} counts as one operation, even when it undoes an earlier one: loading and then unloading the same cargo counts as two.
         \item Cargo is represented by its destination. There is no distinction between 2 cargo with the same destination.
         \item Vessels load from dock inventory, and can unload at \textit{any} dock.
     \end{itemize}
@@ -317,6 +318,7 @@
             \begin{itemize}
                 \item Sets the vessel's \textbf{planned state} to \texttt{idle} at its \textbf{committed} location.
                 \item A no-op if the vessel's \textbf{planned state} is already \texttt{idle}.
+                \item Cargo moved by \texttt{load}, \texttt{unload} or \texttt{swap} earlier in the same tick stays moved; the vessel leaves with its \textbf{planned} inventory.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -342,7 +344,7 @@
         \subsubsection{Preconditions}
             \begin{itemize}
                 \item The \texttt{vessel\_id} must be a valid, known id.
-                \item The vessel must have a \textbf{committed state} of docked.
+                \item The vessel must be docked in both its \textbf{committed state} and its \textbf{planned state}.
                 \item The \texttt{destination} must be a valid location index.
                 \item The dock at the vessel's \textbf{committed} location must have at least one cargo for \texttt{destination} in its \textbf{planned} inventory.
                 \item The dock must not have reached its throughput limit for this tick.
@@ -359,7 +361,7 @@
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel not docked in last \textbf{committed state}: \texttt{vessel <id> is not docked}
+                \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} at the dock: \texttt{no cargo for destination <destination> at location <location>}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
@@ -386,7 +388,7 @@
         \subsubsection{Preconditions}
             \begin{itemize}
                 \item The \texttt{vessel\_id} must be a valid, known id.
-                \item The vessel must have a \textbf{committed state} of docked.
+                \item The vessel must be docked in both its \textbf{committed state} and its \textbf{planned state}.
                 \item The \texttt{destination} must be a valid location index.
                 \item The vessel must have at least one cargo for \texttt{destination} in its \textbf{planned} inventory.
                 \item The dock must not have reached its throughput limit for this tick.
@@ -404,7 +406,7 @@
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel not docked in last \textbf{committed state}: \texttt{vessel <id> is not docked}
+                \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} on the vessel: \texttt{vessel <id> has no cargo for destination <destination>}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
@@ -432,11 +434,11 @@
         \subsubsection{Preconditions}
             \begin{itemize}
                 \item The \texttt{vessel\_id} must be a valid, known id.
-                \item The vessel must have a \textbf{committed state} of docked.
+                \item The vessel must be docked in both its \textbf{committed state} and its \textbf{planned state}.
                 \item \texttt{load\_destination} and \texttt{unload\_destination} must be valid location indices.
                 \item The dock at the vessel's \textbf{committed} location must have at least one cargo for \texttt{load\_destination} in its \textbf{planned} inventory.
                 \item The vessel must have at least one cargo for \texttt{unload\_destination} in its \textbf{planned} inventory.
-                \item The dock must have room for two more operations within its throughput limit for this tick.
+                \item The dock must not have reached its throughput limit for this tick.
             \end{itemize}
 
         \subsubsection{Effects}
@@ -444,14 +446,14 @@
                 \item Applies the effects of \texttt{load} for \texttt{load\_destination} and \texttt{unload} for \texttt{unload\_destination}.
                 \item Both are checked against the \textbf{planned state} from before the swap, so a cargo unloaded by a swap cannot be loaded by the same swap.
                 \item Either both apply or neither does.
-                \item Counts as two operations against the dock's throughput for this tick.
+                \item Counts as one operation against the dock's throughput for this tick.
             \end{itemize}
 
         \subsubsection{Errors}
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel not docked in last \textbf{committed state}: \texttt{vessel <id> is not docked}
+                \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item \texttt{load\_destination} is not a valid index: \texttt{destination <load\_destination> is out of range}
                 \item \texttt{unload\_destination} is not a valid index: \texttt{destination <unload\_destination> is out of range}
                 \item No cargo for \texttt{load\_destination} at the dock: \texttt{no cargo for destination <load\_destination> at location <location>}
