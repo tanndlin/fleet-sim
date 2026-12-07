@@ -359,7 +359,50 @@
                 \item \textbf{destination}: The destination of the cargo unit to load from the dock's inventory.
             \end{itemize}
 
-    \subsection{Unload}
+    \subsection{unload}
+        \textbf{Moves one cargo from vessel to dock}.
+
+        \subsubsection{Preconditions}
+            \begin{itemize}
+                \item The \texttt{vessel\_id} must be a valid, known id.
+                \item The vessel must have a \textbf{committed state} of docked.
+                \item The \texttt{destination} must be a valid location index.
+                \item The vessel must have at least one cargo for \texttt{destination} in its \textbf{planned} inventory.
+                \item The dock must not have reached its throughput limit for this tick.
+            \end{itemize}
+
+        \subsubsection{Effects}
+            \begin{itemize}
+                \item Removes one cargo for \texttt{destination} from the vessel's inventory in the \textbf{planned state}.
+                \item If \texttt{destination} is the vessel's \textbf{committed} location, the cargo is delivered and removed from the simulation.
+                \item Otherwise, adds one cargo for \texttt{destination} to the dock's inventory in the \textbf{planned state}.
+                \item Counts as one operation against the dock's throughput for this tick.
+            \end{itemize}
+
+        \subsubsection{Errors}
+            Checked in this order; the first failure is reported.
+            \begin{itemize}
+                \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
+                \item Vessel not docked in last \textbf{committed state}: \texttt{vessel <id> is not docked}
+                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
+                \item No cargo for \texttt{destination} on the vessel: \texttt{vessel <id> has no cargo for destination <destination>}
+                \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
+            \end{itemize}
+
+        \subsubsection{Body}
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface UnloadCommand {
+                command: "unload";
+                parameters: {
+                    vessel_id: string;
+                    destination: LocationIndex;
+                };
+            }
+            \end{minted}
+
+            \begin{itemize}
+                \item \textbf{destination}: The destination of the cargo unit to remove from the vessel's inventory.
+            \end{itemize}
 
     \subsection{Swap}
         \textbf{Simultaneous load and unload}.
