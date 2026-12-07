@@ -106,13 +106,30 @@
         interface WorldState {
             tick: Tick;
             vessels: Record<string, VesselState>;
+            cargo: DockCargo[];
         }
 
-        type VesselState = IdleVesselState | TransitVesselState;
+        interface Cargo {
+            destination: LocationIndex;
+            quantity: number;        // Positive integer
+        }
+
+        interface DockCargo extends Cargo {
+            location: LocationIndex;
+        }
+
+        type VesselState = IdleVesselState | DockedVesselState | TransitVesselState;
 
         interface IdleVesselState {
             state: "idle";
             location: LocationIndex;
+            cargo: Cargo[];
+        }
+
+        interface DockedVesselState {
+            state: "docked";
+            location: LocationIndex;
+            cargo: Cargo[];
         }
 
         interface TransitVesselState {
@@ -120,11 +137,15 @@
             from: LocationIndex;
             to: LocationIndex;
             arrives_at_tick: Tick;
+            cargo: Cargo[];
         }
         \end{minted}
 
         \begin{itemize}
             \item \texttt{arrives\_at\_tick}: The tick $T$ when the vessel will arrive, and transition to an \texttt{idle} state.
+            \item \texttt{cargo} on \texttt{WorldState}: The inventory of every dock, one entry per \texttt{location} and \texttt{destination} pair.
+            \item \texttt{cargo} on a vessel: The vessel's inventory, one entry per \texttt{destination}.
+            \item \texttt{quantity}: The number of cargo units in the entry. Entries with no cargo left are omitted.
         \end{itemize}
 
         \paragraph{Error}
