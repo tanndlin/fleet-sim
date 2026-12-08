@@ -1,7 +1,7 @@
 \documentclass{article}
 \usepackage{minted}
 
-\title{Fleet Sim - Design Document Rev. 2}
+\title{Fleet Sim - Design Document Rev. 3}
 \author{Tanner Sandlin}
 \date{}
 
@@ -34,7 +34,13 @@
         
         \begin{itemize}
             \item \textbf{Committed State}: The discrete state of the world at a given tick, once committed, this state cannot change any further.
+            \begin{itemize}
+                \item Every \textbf{committed state} from tick 0 onward is kept and can be read with \texttt{get\_state\_at}.
+            \end{itemize}
             \item \textbf{Planned State}: The last committed state with every command accepted since then applied. This state becomes the new committed state once \texttt{tick} is called.
+            \begin{itemize}
+                \item Only the latest \textbf{planned state} exists. States between commands within a tick are not kept and cannot be queried.
+            \end{itemize}
         \end{itemize}
     
     \subsubsection{Ticks}
@@ -112,6 +118,12 @@
             \item \textbf{\texttt{undock} after \texttt{load}, \texttt{unload} or \texttt{swap}}: allowed. The cargo stays moved, the vessel leaves with its \textbf{planned} inventory, and the moves still count against the dock's throughput for that tick.
             \item \textbf{\texttt{load}, \texttt{unload} or \texttt{swap} after \texttt{undock}}: rejected with \texttt{vessel <id> is not docked}. A transfer needs the vessel docked in both its \textbf{committed} and \textbf{planned state}.
             \item \textbf{\texttt{load} and \texttt{unload} of the same cargo}: they cancel out and count as zero operations. Throughput counts the change from the \textbf{committed state}, not the commands; see Docks.
+        \end{itemize}
+
+    \subsection{Historical queries}
+        \begin{itemize}
+            \item \textbf{\texttt{get\_state\_at} for the current tick}: returns the current \textbf{committed state}, not the \textbf{planned state}. It matches \texttt{get\_state} only when no command has been accepted since the last \texttt{tick}.
+            \item \textbf{A negative \texttt{tick}}: not a valid \texttt{Tick}, so it is rejected as a malformed command with \texttt{invalid command: <reason>}.
         \end{itemize}
 
     \subsection{Cargo manifests}
@@ -224,6 +236,7 @@
             \begin{itemize}
                 \item Initializes the simulation at \texttt{tick} 0 with the given travel times, dock throughput and vessels.
                 \item Adds every entry of \texttt{cargo\_manifest} to the inventory of the dock at its \texttt{location}.
+                \item Records the resulting state as the \textbf{committed state} at \texttt{tick} 0.
                 \item An \texttt{init} that fails validation leaves the simulation uninitialized, so a corrected \texttt{init} may be sent.
             \end{itemize}
 
@@ -274,6 +287,7 @@
                 \item Commits the \textbf{planned state} and advances \texttt{tick} by one.
                 \item Adds every entry of \texttt{cargo\_manifest} to the inventory of the dock at its \texttt{location} in the new \textbf{committed state}.
                 \item Cargo added by \texttt{cargo\_manifest} does not count against dock throughput.
+                \item Records the new \textbf{committed state} once every transition is applied, including arrivals and \texttt{cargo\_manifest}.
                 \item A \texttt{tick} that fails validation does not advance the simulation.
             \end{itemize}
 
@@ -360,6 +374,42 @@
 
         \subsubsection{Returns}
             An \texttt{OkResponse} whose payload is the current \textbf{planned state}.
+
+    \subsection{get\_state\_at}
+        \textbf{Gets the committed state at a past tick}.
+
+        \subsubsection{Preconditions}
+            \begin{itemize}
+                \item \texttt{tick} must be at most the current tick.
+            \end{itemize}
+
+        \subsubsection{Effects}
+            \begin{itemize}
+                \item None. The \textbf{planned state} and the recorded \textbf{committed states} are unchanged.
+            \end{itemize}
+
+        \subsubsection{Errors}
+            \begin{itemize}
+                \item \texttt{tick} is after the current tick: \texttt{tick <tick> is in the future (current tick: <current>)}
+                \item \texttt{tick} is negative or not an integer: \texttt{invalid command: <reason>}; see Section~\ref{sec:decisions}.
+            \end{itemize}
+
+        \subsubsection{Body}
+            \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
+            interface GetStateAtCommand {
+                command: "get_state_at";
+                parameters: {
+                    tick: Tick;
+                };
+            }
+            \end{minted}
+
+            \begin{itemize}
+                \item \textbf{tick}: The tick whose \textbf{committed state} to return, from 0 to the current tick.
+            \end{itemize}
+
+        \subsubsection{Returns}
+            An \texttt{OkResponse} whose payload is the \textbf{committed state} at \texttt{tick}.
 
     \subsection{dock}
         \textbf{Parks the vessel at its current location}.
