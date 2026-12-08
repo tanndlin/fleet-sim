@@ -26,7 +26,7 @@
         \item Commands are executed in the order they are received.
         \item The \textbf{Planned State} is updated before the response is written.
         \item Within one \textbf{Planned State}, the last accepted command for a vessel wins, replacing whatever earlier commands planned for it.
-        \item A redundant command is a no-op, not an error: if the state it asks for is already reflected in the \textbf{Planned State}, nothing changes and an \texttt{OkResponse} is returned.
+        \item A redundant command is a no-op, not an error: if the state it asks for is already reflected in the \textbf{Planned State}, nothing changes and an \texttt{OkResponse} is returned. This takes precedence over the specification's validity rules; see Section~\ref{sec:decisions}.
     \end{itemize}
 
     \subsubsection{States}
@@ -84,7 +84,41 @@
         \item Cargo is represented by its destination. There is no distinction between 2 cargo with the same destination.
         \item Vessels load from dock inventory, and can unload at \textit{any} dock.
         \item Cargo enters dock inventory through \texttt{cargo\_manifest} on \texttt{init} and \texttt{tick}.
+        \item A dock never holds cargo whose destination is its own location; see Section~\ref{sec:decisions}.
     \end{itemize}
+
+\section{Decisions Left to the Implementer}
+\label{sec:decisions}
+    The specification leaves the following cases open. The command sections below follow these answers.
+
+    \subsection{Redundant commands}
+        A command whose result is already the \textbf{planned state} is a no-op and returns an \texttt{OkResponse}, even where the specification's validity rule would reject it.
+        \begin{itemize}
+            \item \texttt{undock} on a vessel that is \texttt{idle} in both its \textbf{committed} and \textbf{planned state} succeeds and changes nothing, although the specification makes \texttt{undock} valid only for a \textbf{committed} docked vessel.
+            \item \texttt{dock} on a vessel that is docked in both its \textbf{committed} and \textbf{planned state} succeeds and changes nothing, although the specification makes \texttt{dock} valid only for a \textbf{committed} \texttt{idle} vessel.
+        \end{itemize}
+
+    \subsection{Vessel commands}
+        \begin{itemize}
+            \item \textbf{\texttt{set\_destination} to the current location}: the vessel's \textbf{planned state} becomes \texttt{idle} there. This cancels a planned trip or a planned dock, and is a no-op if the vessel is already planned \texttt{idle}.
+            \item \textbf{\texttt{dock} after \texttt{dock}}: a no-op.
+            \item \textbf{\texttt{undock} after \texttt{dock}} in the same tick: cancels the dock; the vessel stays \texttt{idle}.
+            \item \textbf{\texttt{undock} after \texttt{undock}}: a no-op.
+            \item \textbf{\texttt{dock} after \texttt{undock}} in the same tick: cancels the undock; the vessel stays docked.
+        \end{itemize}
+
+    \subsection{Cargo commands}
+        \begin{itemize}
+            \item \textbf{\texttt{undock} after \texttt{load}, \texttt{unload} or \texttt{swap}}: allowed. The cargo stays moved, the vessel leaves with its \textbf{planned} inventory, and the moves still count against the dock's throughput for that tick.
+            \item \textbf{\texttt{load}, \texttt{unload} or \texttt{swap} after \texttt{undock}}: rejected with \texttt{vessel <id> is not docked}. A transfer needs the vessel docked in both its \textbf{committed} and \textbf{planned state}.
+            \item \textbf{\texttt{load} and \texttt{unload} of the same cargo}: they cancel out and count as zero operations. Throughput counts the change from the \textbf{committed state}, not the commands; see Docks.
+        \end{itemize}
+
+    \subsection{Cargo manifests}
+        \begin{itemize}
+            \item \textbf{An entry whose \texttt{destination} is its \texttt{location}} is rejected with \texttt{cargo\_manifest[<i>] destination must differ from location}. The specification only requires both to be valid indices, but such cargo would already be at its destination.
+            \item As a result, a dock never holds cargo for its own location. Cargo is only delivered by \texttt{unload} at its destination, and \texttt{load} never picks up cargo that has already arrived.
+        \end{itemize}
 
 \section{Protocol}
     All messages sent in through \texttt{stdin} and out through \texttt{stdout} are JSON. The JSON format 
