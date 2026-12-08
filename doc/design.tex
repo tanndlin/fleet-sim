@@ -190,6 +190,7 @@
                 \item Nonzero diagonal: \texttt{travel\_times[<i>][<i>] must be 0}
                 \item Zero off the diagonal: \texttt{travel\_times[<i>][<j>] must be positive}
                 \item \texttt{dock\_throughput} length is not $N$: \texttt{dock\_throughput must have <N> entries}
+                \item \texttt{dock\_throughput} entry is zero: \texttt{dock\_throughput[<i>] must be positive}
                 \item Vessel location is not a valid index: \texttt{vessel <id> location <location> is out of range}
                 \item Repeated vessel id: \texttt{duplicate vessel id <id>}
                 \item Invalid \texttt{cargo\_manifest} entry: see \texttt{cargo\_manifest} errors under \texttt{tick}.
@@ -214,7 +215,7 @@
             \begin{itemize}
                 \item \textbf{travel\_times}: An $N \times N$ matrix. \texttt{travel\_times[i][j]} is the number of ticks it takes
                 to travel from $i$ to $j$. Diagonals must be 0, and all non-diagonal numbers must be positive integers.
-                \item \textbf{dock\_throughput}: One non-negative integer per location. \texttt{dock\_throughput[i]} is the most cargo operations the dock at $i$ can do in a single tick.
+                \item \textbf{dock\_throughput}: One positive integer per location. \texttt{dock\_throughput[i]} is the most cargo operations the dock at $i$ can do in a single tick.
                 \item \textbf{vessels}: A list of \texttt{id} and \texttt{location} pairs. Each vessel starts idle at the given location index.
                 \item \textbf{cargo\_manifest}: Optional. Cargo in dock inventory at \texttt{tick} 0.
             \end{itemize}

@@ -33,6 +33,9 @@ impl TryFrom<InitCommand> for Simulation {
                 expected: travel_times.len(),
             });
         }
+        if let Some(location) = dock_throughput.iter().position(|&t| t == 0) {
+            return Err(Error::NonPositiveDockThroughput { location });
+        }
 
         let mut states = BTreeMap::new();
         for vessel in vessels {
@@ -522,6 +525,18 @@ mod test {
                 "vessels": [],
             })),
             Error::DockThroughputLength { expected: 2 }
+        );
+    }
+
+    #[test]
+    fn init_rejects_zero_dock_throughput() {
+        assert_eq!(
+            init_error(json!({
+                "travel_times": [[0, 1], [1, 0]],
+                "dock_throughput": [1, 0],
+                "vessels": [],
+            })),
+            Error::NonPositiveDockThroughput { location: 1 }
         );
     }
 

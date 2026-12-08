@@ -17,6 +17,9 @@ pub enum Error {
     DockThroughputLength {
         expected: usize,
     },
+    NonPositiveDockThroughput {
+        location: usize,
+    },
     VesselLocationOutOfRange {
         vessel_id: String,
         location: usize,
@@ -72,6 +75,9 @@ impl fmt::Display for Error {
             }
             Error::DockThroughputLength { expected } => {
                 write!(f, "dock_throughput must have {expected} entries")
+            }
+            Error::NonPositiveDockThroughput { location } => {
+                write!(f, "dock_throughput[{location}] must be positive")
             }
             Error::VesselLocationOutOfRange {
                 vessel_id,
@@ -168,6 +174,10 @@ mod test {
             (
                 Error::DockThroughputLength { expected: 2 },
                 "dock_throughput must have 2 entries",
+            ),
+            (
+                Error::NonPositiveDockThroughput { location: 1 },
+                "dock_throughput[1] must be positive",
             ),
             (
                 Error::VesselLocationOutOfRange {
