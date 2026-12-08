@@ -110,11 +110,4 @@ mod test {
     fn no_input_no_output() {
         assert_eq!(responses(b""), Vec::<serde_json::Value>::new());
     }
-
-    #[test]
-    /// Validating CI
-    #[allow(clippy::assertions_on_constants)]
-    fn passes() {
-        assert!(true);
-    }
 }
