@@ -66,7 +66,7 @@ impl TryFrom<InitCommand> for Simulation {
             cargo: Vec::new(),
         };
         for cargo in cargo_manifest {
-            committed.add_dock_cargo(cargo);
+            add_dock_cargo(&mut committed, cargo)?;
         }
         Ok(Self {
             operations: vec![0; travel_times.len()],
@@ -182,7 +182,7 @@ impl Simulation {
         self.transfer(&vessel_id, Some(load_destination), Some(unload_destination))
     }
 
-    /// Checks everything before changing anything, so a rejected transfer has no effect.
+    /// Builds the next planned state aside, so a rejected transfer has no effect.
     fn transfer(
         &mut self,
         vessel_id: &str,
@@ -212,26 +212,36 @@ impl Simulation {
                 destination: destination.get(),
             });
         }
-        self.use_operation(location)?;
 
+        let mut next = self.planned.clone();
         if let Some(destination) = load {
-            self.planned.remove_dock_cargo(location, destination);
-            if let Some(vessel) = self.planned.vessels.get_mut(vessel_id) {
-                vessel.add_cargo(destination);
+            next.remove_dock_cargo(location, destination);
+            if let Some(vessel) = next.vessels.get_mut(vessel_id) {
+                vessel
+                    .add_cargo(destination)
+                    .ok_or_else(|| Error::VesselCargoOverflow {
+                        vessel_id: vessel_id.to_string(),
+                        destination: destination.get(),
+                    })?;
             }
         }
         if let Some(destination) = unload {
-            if let Some(vessel) = self.planned.vessels.get_mut(vessel_id) {
+            if let Some(vessel) = next.vessels.get_mut(vessel_id) {
                 vessel.remove_cargo(destination);
             }
             if destination != location {
-                self.planned.add_dock_cargo(DockCargo {
-                    location,
-                    destination,
-                    quantity: 1,
-                });
+                add_dock_cargo(
+                    &mut next,
+                    DockCargo {
+                        location,
+                        destination,
+                        quantity: 1,
+                    },
+                )?;
             }
         }
+        self.use_operation(location)?;
+        self.planned = next;
         Ok(&self.planned)
     }
 
@@ -262,13 +272,20 @@ impl Simulation {
         Ok(())
     }
 
-    /// A rejected manifest leaves the simulation where it was.
+    /// A rejected tick leaves the simulation where it was.
     pub fn tick(&mut self, command: TickCommand) -> Result<&WorldState, Error> {
         let TickCommand { cargo_manifest } = command;
         let cargo_manifest = check_cargo_manifest(cargo_manifest, self.travel_times.len())?;
 
-        let tick = Tick(self.planned.tick.0 + 1);
-        for vessel in self.planned.vessels.values_mut() {
+        let tick = Tick(
+            self.planned
+                .tick
+                .0
+                .checked_add(1)
+                .ok_or(Error::TickOverflow)?,
+        );
+        let mut next = self.planned.clone();
+        for vessel in next.vessels.values_mut() {
             if let VesselState::Transit {
                 to,
                 arrives_at_tick,
@@ -280,10 +297,11 @@ impl Simulation {
             }
         }
         for cargo in cargo_manifest {
-            self.planned.add_dock_cargo(cargo);
+            add_dock_cargo(&mut next, cargo)?;
         }
+        next.tick = tick;
         self.operations.fill(0);
-        self.planned.tick = tick;
+        self.planned = next;
         self.committed = self.planned.clone();
         Ok(&self.planned)
     }
@@ -298,6 +316,13 @@ impl Simulation {
             vessel.state = state;
         }
     }
+}
+
+fn add_dock_cargo(state: &mut WorldState, cargo: DockCargo) -> Result<(), Error> {
+    state.add_dock_cargo(cargo).ok_or(Error::DockCargoOverflow {
+        location: cargo.location.get(),
+        destination: cargo.destination.get(),
+    })
 }
 
 fn validate_travel_times(travel_times: &[Vec<Tick>]) -> Result<(), Error> {
@@ -564,6 +589,22 @@ mod test {
     }
 
     #[test]
+    fn init_rejects_manifest_overflow() {
+        assert_eq!(
+            init_with_manifest(json!([
+                {"location": 0, "destination": 1, "quantity": u64::MAX},
+                {"location": 0, "destination": 1, "quantity": 1},
+            ]))
+            .err()
+            .unwrap(),
+            Error::DockCargoOverflow {
+                location: 0,
+                destination: 1,
+            }
+        );
+    }
+
+    #[test]
     fn init_rejects_manifest_location_out_of_range() {
         assert_eq!(
             init_with_manifest(json!([
@@ -806,6 +847,40 @@ mod test {
         );
         assert_eq!(sim.state(), &before);
         assert_eq!(sim.committed.tick, Tick(0));
+    }
+
+    #[test]
+    fn tick_rejects_manifest_overflow_without_advancing() {
+        let mut sim = init_with_manifest(json!([
+            {"location": 0, "destination": 1, "quantity": u64::MAX},
+        ]))
+        .unwrap();
+        let before = sim.state().clone();
+        assert_eq!(
+            tick_with_manifest(
+                &mut sim,
+                json!([{"location": 0, "destination": 1, "quantity": 1}]),
+            )
+            .unwrap_err(),
+            Error::DockCargoOverflow {
+                location: 0,
+                destination: 1,
+            }
+        );
+        assert_eq!(sim.state(), &before);
+        assert_eq!(sim.committed, before);
+    }
+
+    #[test]
+    fn tick_rejects_tick_overflow() {
+        let mut sim = two_vessels();
+        sim.planned.tick = Tick(u64::MAX);
+        sim.committed.tick = Tick(u64::MAX);
+        assert_eq!(
+            sim.tick(TickCommand::default()).unwrap_err(),
+            Error::TickOverflow
+        );
+        assert_eq!(sim.state().tick, Tick(u64::MAX));
     }
 
     #[test]
@@ -1209,6 +1284,54 @@ mod test {
         unload(&mut sim, "v1", 1).unwrap();
         assert_eq!(vessel_cargo(&sim, "v1"), json!([]));
         assert_eq!(dock_cargo(&sim), json!([]));
+    }
+
+    #[test]
+    fn unload_rejects_dock_cargo_overflow_without_effect() {
+        let mut sim = init(json!({
+            "travel_times": [[0, 1], [1, 0]],
+            "dock_throughput": [1, 1],
+            "vessels": [{"id": "v1", "location": 0}],
+            "cargo_manifest": [{"location": 0, "destination": 1, "quantity": u64::MAX}],
+        }))
+        .unwrap();
+        dock(&mut sim, "v1").unwrap();
+        next_tick(&mut sim);
+        load(&mut sim, "v1", 1).unwrap();
+        tick_with_manifest(
+            &mut sim,
+            json!([{"location": 0, "destination": 1, "quantity": 1}]),
+        )
+        .unwrap();
+        let before = sim.state().clone();
+        assert_eq!(
+            unload(&mut sim, "v1", 1).unwrap_err(),
+            Error::DockCargoOverflow {
+                location: 0,
+                destination: 1,
+            }
+        );
+        assert_eq!(sim.state(), &before);
+    }
+
+    #[test]
+    fn load_rejects_vessel_cargo_overflow_without_effect() {
+        let mut sim = cargo_sim();
+        for state in [&mut sim.planned, &mut sim.committed] {
+            state.vessels.get_mut("v1").unwrap().cargo = vec![crate::world_state::Cargo {
+                destination: LocationIndex::unchecked(2),
+                quantity: u64::MAX,
+            }];
+        }
+        let before = sim.state().clone();
+        assert_eq!(
+            load(&mut sim, "v1", 2).unwrap_err(),
+            Error::VesselCargoOverflow {
+                vessel_id: "v1".to_string(),
+                destination: 2,
+            }
+        );
+        assert_eq!(sim.state(), &before);
     }
 
     #[test]

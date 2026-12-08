@@ -49,14 +49,17 @@ pub struct DockCargo {
 
 impl WorldState {
     /// Raises an existing entry in place, so entries stay in the order they were first added.
-    pub fn add_dock_cargo(&mut self, cargo: DockCargo) {
+    /// `None` if the quantity would overflow, leaving the entry unchanged.
+    #[must_use]
+    pub fn add_dock_cargo(&mut self, cargo: DockCargo) -> Option<()> {
         match self.dock_entry(cargo.location, cargo.destination) {
             Some(i) => {
                 let entry = &mut self.cargo[i];
-                entry.quantity = entry.quantity.saturating_add(cargo.quantity);
+                entry.quantity = entry.quantity.checked_add(cargo.quantity)?;
             }
             None => self.cargo.push(cargo),
         }
+        Some(())
     }
 
     pub fn has_dock_cargo(&self, location: LocationIndex, destination: LocationIndex) -> bool {
@@ -82,14 +85,17 @@ impl WorldState {
 
 impl Vessel {
     /// Adds one unit, keeping entries in the order they were first added.
-    pub fn add_cargo(&mut self, destination: LocationIndex) {
+    /// `None` if the quantity would overflow, leaving the entry unchanged.
+    #[must_use]
+    pub fn add_cargo(&mut self, destination: LocationIndex) -> Option<()> {
         match self.entry(destination) {
-            Some(i) => self.cargo[i].quantity = self.cargo[i].quantity.saturating_add(1),
+            Some(i) => self.cargo[i].quantity = self.cargo[i].quantity.checked_add(1)?,
             None => self.cargo.push(Cargo {
                 destination,
                 quantity: 1,
             }),
         }
+        Some(())
     }
 
     pub fn has_cargo(&self, destination: LocationIndex) -> bool {
@@ -148,10 +154,10 @@ mod test {
             vessels: BTreeMap::new(),
             cargo: Vec::new(),
         };
-        state.add_dock_cargo(dock_cargo(0, 2, 1));
-        state.add_dock_cargo(dock_cargo(0, 1, 1));
-        state.add_dock_cargo(dock_cargo(1, 2, 3));
-        state.add_dock_cargo(dock_cargo(0, 2, 2));
+        state.add_dock_cargo(dock_cargo(0, 2, 1)).unwrap();
+        state.add_dock_cargo(dock_cargo(0, 1, 1)).unwrap();
+        state.add_dock_cargo(dock_cargo(1, 2, 3)).unwrap();
+        state.add_dock_cargo(dock_cargo(0, 2, 2)).unwrap();
         assert_eq!(
             state.cargo,
             vec![
@@ -160,6 +166,32 @@ mod test {
                 dock_cargo(1, 2, 3)
             ]
         );
+    }
+
+    #[test]
+    fn add_dock_cargo_rejects_overflow_without_effect() {
+        let mut state = WorldState {
+            tick: Tick(0),
+            vessels: BTreeMap::new(),
+            cargo: vec![dock_cargo(0, 2, u64::MAX)],
+        };
+        assert_eq!(state.add_dock_cargo(dock_cargo(0, 2, 1)), None);
+        assert_eq!(state.cargo, vec![dock_cargo(0, 2, u64::MAX)]);
+    }
+
+    #[test]
+    fn add_cargo_rejects_overflow_without_effect() {
+        let mut vessel = Vessel {
+            state: VesselState::Idle {
+                location: LocationIndex::unchecked(0),
+            },
+            cargo: vec![Cargo {
+                destination: LocationIndex::unchecked(1),
+                quantity: u64::MAX,
+            }],
+        };
+        assert_eq!(vessel.add_cargo(LocationIndex::unchecked(1)), None);
+        assert_eq!(vessel.cargo[0].quantity, u64::MAX);
     }
 
     #[test]
@@ -187,7 +219,7 @@ mod test {
         assert_eq!(state.cargo, vec![dock_cargo(0, 2, 1), dock_cargo(0, 1, 1)]);
         state.remove_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2));
         assert!(!state.has_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2)));
-        state.add_dock_cargo(dock_cargo(0, 2, 1));
+        state.add_dock_cargo(dock_cargo(0, 2, 1)).unwrap();
         assert_eq!(state.cargo, vec![dock_cargo(0, 1, 1), dock_cargo(0, 2, 1)]);
     }
 
@@ -199,9 +231,9 @@ mod test {
             },
             cargo: Vec::new(),
         };
-        vessel.add_cargo(LocationIndex::unchecked(2));
-        vessel.add_cargo(LocationIndex::unchecked(1));
-        vessel.add_cargo(LocationIndex::unchecked(2));
+        vessel.add_cargo(LocationIndex::unchecked(2)).unwrap();
+        vessel.add_cargo(LocationIndex::unchecked(1)).unwrap();
+        vessel.add_cargo(LocationIndex::unchecked(2)).unwrap();
         assert_eq!(
             serde_json::to_value(&vessel.cargo).unwrap(),
             serde_json::json!([
@@ -211,7 +243,7 @@ mod test {
         );
         vessel.remove_cargo(LocationIndex::unchecked(1));
         assert!(!vessel.has_cargo(LocationIndex::unchecked(1)));
-        vessel.add_cargo(LocationIndex::unchecked(1));
+        vessel.add_cargo(LocationIndex::unchecked(1)).unwrap();
         assert_eq!(
             serde_json::to_value(&vessel.cargo).unwrap(),
             serde_json::json!([

@@ -239,6 +239,11 @@
                 \item Destination is the same as location: \texttt{cargo\_manifest[<i>] destination must differ from location}
                 \item Quantity is zero: \texttt{cargo\_manifest[<i>] quantity must be positive}
             \end{itemize}
+            Once every entry is valid:
+            \begin{itemize}
+                \item The tick would exceed the maximum tick: \texttt{tick overflows}
+                \item A dock's quantity for a destination would exceed the maximum quantity: \texttt{cargo for destination <destination> at location <location> overflows}
+            \end{itemize}
 
         \subsubsection{Body}
             \begin{minted}[frame=single, gobble=12, fontsize=\small]{typescript}
@@ -399,6 +404,7 @@
                 \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} at the dock: \texttt{no cargo for destination <destination> at location <location>}
+                \item The vessel's quantity for the destination would exceed the maximum quantity: \texttt{vessel <id> cargo for destination <destination> overflows}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
             \end{itemize}
 
@@ -444,6 +450,7 @@
                 \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} on the vessel: \texttt{vessel <id> has no cargo for destination <destination>}
+                \item The dock's quantity for the destination would exceed the maximum quantity: \texttt{cargo for destination <destination> at location <location> overflows}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
             \end{itemize}
 
@@ -493,6 +500,8 @@
                 \item \texttt{unload\_destination} is not a valid index: \texttt{destination <unload\_destination> is out of range}
                 \item No cargo for \texttt{load\_destination} at the dock: \texttt{no cargo for destination <load\_destination> at location <location>}
                 \item No cargo for \texttt{unload\_destination} on the vessel: \texttt{vessel <id> has no cargo for destination <unload\_destination>}
+                \item The vessel's quantity for \texttt{load\_destination} would exceed the maximum quantity: \texttt{vessel <id> cargo for destination <load\_destination> overflows}
+                \item The dock's quantity for \texttt{unload\_destination} would exceed the maximum quantity: \texttt{cargo for destination <unload\_destination> at location <location> overflows}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
             \end{itemize}
 

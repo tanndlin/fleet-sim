@@ -44,6 +44,15 @@ pub enum Error {
     VesselNotDocked(String),
     DestinationOutOfRange(usize),
     ArrivalOverflow(String),
+    TickOverflow,
+    DockCargoOverflow {
+        location: usize,
+        destination: usize,
+    },
+    VesselCargoOverflow {
+        vessel_id: String,
+        destination: usize,
+    },
     NoDockCargo {
         location: usize,
         destination: usize,
@@ -106,6 +115,21 @@ impl fmt::Display for Error {
                 write!(f, "destination {destination} is out of range")
             }
             Error::ArrivalOverflow(id) => write!(f, "arrival tick for vessel {id} overflows"),
+            Error::TickOverflow => write!(f, "tick overflows"),
+            Error::DockCargoOverflow {
+                location,
+                destination,
+            } => write!(
+                f,
+                "cargo for destination {destination} at location {location} overflows"
+            ),
+            Error::VesselCargoOverflow {
+                vessel_id,
+                destination,
+            } => write!(
+                f,
+                "vessel {vessel_id} cargo for destination {destination} overflows"
+            ),
             Error::NoDockCargo {
                 location,
                 destination,
@@ -231,6 +255,27 @@ mod test {
             (
                 Error::ArrivalOverflow(id("v1")),
                 "arrival tick for vessel v1 overflows",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn overflow_messages() {
+        assert_messages(&[
+            (Error::TickOverflow, "tick overflows"),
+            (
+                Error::DockCargoOverflow {
+                    location: 0,
+                    destination: 1,
+                },
+                "cargo for destination 1 at location 0 overflows",
+            ),
+            (
+                Error::VesselCargoOverflow {
+                    vessel_id: id("v1"),
+                    destination: 2,
+                },
+                "vessel v1 cargo for destination 2 overflows",
             ),
         ]);
     }
