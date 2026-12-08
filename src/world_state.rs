@@ -62,18 +62,21 @@ impl WorldState {
         Some(())
     }
 
-    pub fn has_dock_cargo(&self, location: LocationIndex, destination: LocationIndex) -> bool {
-        self.dock_entry(location, destination).is_some()
-    }
-
-    /// Removes one unit, dropping the entry when none are left.
-    pub fn remove_dock_cargo(&mut self, location: LocationIndex, destination: LocationIndex) {
-        if let Some(i) = self.dock_entry(location, destination) {
-            self.cargo[i].quantity -= 1;
-            if self.cargo[i].quantity == 0 {
-                self.cargo.remove(i);
-            }
+    /// Removes one unit, dropping the entry when none are left. `false` if there was none.
+    #[must_use]
+    pub fn remove_dock_cargo(
+        &mut self,
+        location: LocationIndex,
+        destination: LocationIndex,
+    ) -> bool {
+        let Some(i) = self.dock_entry(location, destination) else {
+            return false;
+        };
+        self.cargo[i].quantity -= 1;
+        if self.cargo[i].quantity == 0 {
+            self.cargo.remove(i);
         }
+        true
     }
 
     fn dock_entry(&self, location: LocationIndex, destination: LocationIndex) -> Option<usize> {
@@ -98,18 +101,17 @@ impl Vessel {
         Some(())
     }
 
-    pub fn has_cargo(&self, destination: LocationIndex) -> bool {
-        self.entry(destination).is_some()
-    }
-
-    /// Removes one unit, dropping the entry when none are left.
-    pub fn remove_cargo(&mut self, destination: LocationIndex) {
-        if let Some(i) = self.entry(destination) {
-            self.cargo[i].quantity -= 1;
-            if self.cargo[i].quantity == 0 {
-                self.cargo.remove(i);
-            }
+    /// Removes one unit, dropping the entry when none are left. `false` if there was none.
+    #[must_use]
+    pub fn remove_cargo(&mut self, destination: LocationIndex) -> bool {
+        let Some(i) = self.entry(destination) else {
+            return false;
+        };
+        self.cargo[i].quantity -= 1;
+        if self.cargo[i].quantity == 0 {
+            self.cargo.remove(i);
         }
+        true
     }
 
     fn entry(&self, destination: LocationIndex) -> Option<usize> {
@@ -215,10 +217,11 @@ mod test {
             vessels: BTreeMap::new(),
             cargo: vec![dock_cargo(0, 2, 2), dock_cargo(0, 1, 1)],
         };
-        state.remove_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2));
+        let (location, destination) = (LocationIndex::unchecked(0), LocationIndex::unchecked(2));
+        assert!(state.remove_dock_cargo(location, destination));
         assert_eq!(state.cargo, vec![dock_cargo(0, 2, 1), dock_cargo(0, 1, 1)]);
-        state.remove_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2));
-        assert!(!state.has_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2)));
+        assert!(state.remove_dock_cargo(location, destination));
+        assert!(!state.remove_dock_cargo(location, destination));
         state.add_dock_cargo(dock_cargo(0, 2, 1)).unwrap();
         assert_eq!(state.cargo, vec![dock_cargo(0, 1, 1), dock_cargo(0, 2, 1)]);
     }
@@ -241,8 +244,8 @@ mod test {
                 {"destination": 1, "quantity": 1},
             ])
         );
-        vessel.remove_cargo(LocationIndex::unchecked(1));
-        assert!(!vessel.has_cargo(LocationIndex::unchecked(1)));
+        assert!(vessel.remove_cargo(LocationIndex::unchecked(1)));
+        assert!(!vessel.remove_cargo(LocationIndex::unchecked(1)));
         vessel.add_cargo(LocationIndex::unchecked(1)).unwrap();
         assert_eq!(
             serde_json::to_value(&vessel.cargo).unwrap(),

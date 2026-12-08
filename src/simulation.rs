@@ -159,7 +159,7 @@ impl Simulation {
             vessel_id,
             destination,
         } = command;
-        self.transfer(&vessel_id, Some(destination), None)
+        self.transfer(&vessel_id, Transfer::Load(destination))
     }
 
     pub fn unload(&mut self, command: UnloadCommand) -> Result<&WorldState, Error> {
@@ -167,7 +167,7 @@ impl Simulation {
             vessel_id,
             destination,
         } = command;
-        self.transfer(&vessel_id, None, Some(destination))
+        self.transfer(&vessel_id, Transfer::Unload(destination))
     }
 
     pub fn swap(&mut self, command: SwapCommand) -> Result<&WorldState, Error> {
@@ -176,66 +176,66 @@ impl Simulation {
             load_destination,
             unload_destination,
         } = command;
-        self.transfer(&vessel_id, Some(load_destination), Some(unload_destination))
+        self.transfer(
+            &vessel_id,
+            Transfer::Swap {
+                load: load_destination,
+                unload: unload_destination,
+            },
+        )
     }
 
     /// Builds the next planned state aside, so a rejected transfer has no effect.
-    fn transfer(
-        &mut self,
-        vessel_id: &str,
-        load: Option<usize>,
-        unload: Option<usize>,
-    ) -> Result<&WorldState, Error> {
+    /// Both halves of a swap are checked against the planned state from before it.
+    fn transfer(&mut self, vessel_id: &str, transfer: Transfer) -> Result<&WorldState, Error> {
         let location = self.docked_location(vessel_id)?;
         let in_range = |index| {
             self.location(index)
                 .ok_or(Error::DestinationOutOfRange(index))
         };
-        let load = load.map(in_range).transpose()?;
-        let unload = unload.map(in_range).transpose()?;
+        let load = transfer.load().map(in_range).transpose()?;
+        let unload = transfer.unload().map(in_range).transpose()?;
+
+        let mut next = self.planned.clone();
         if let Some(destination) = load
-            && !self.planned.has_dock_cargo(location, destination)
+            && !next.remove_dock_cargo(location, destination)
         {
             return Err(Error::NoDockCargo {
                 location: location.get(),
                 destination: destination.get(),
             });
         }
+        let vessel = next
+            .vessels
+            .get_mut(vessel_id)
+            .ok_or_else(|| Error::UnknownVessel(vessel_id.to_string()))?;
         if let Some(destination) = unload
-            && !self.planned.vessels[vessel_id].has_cargo(destination)
+            && !vessel.remove_cargo(destination)
         {
             return Err(Error::NoVesselCargo {
                 vessel_id: vessel_id.to_string(),
                 destination: destination.get(),
             });
         }
-
-        let mut next = self.planned.clone();
         if let Some(destination) = load {
-            next.remove_dock_cargo(location, destination);
-            if let Some(vessel) = next.vessels.get_mut(vessel_id) {
-                vessel
-                    .add_cargo(destination)
-                    .ok_or_else(|| Error::VesselCargoOverflow {
-                        vessel_id: vessel_id.to_string(),
-                        destination: destination.get(),
-                    })?;
-            }
+            vessel
+                .add_cargo(destination)
+                .ok_or_else(|| Error::VesselCargoOverflow {
+                    vessel_id: vessel_id.to_string(),
+                    destination: destination.get(),
+                })?;
         }
-        if let Some(destination) = unload {
-            if let Some(vessel) = next.vessels.get_mut(vessel_id) {
-                vessel.remove_cargo(destination);
-            }
-            if destination != location {
-                add_dock_cargo(
-                    &mut next,
-                    DockCargo {
-                        location,
-                        destination,
-                        quantity: 1,
-                    },
-                )?;
-            }
+        if let Some(destination) = unload
+            && destination != location
+        {
+            add_dock_cargo(
+                &mut next,
+                DockCargo {
+                    location,
+                    destination,
+                    quantity: 1,
+                },
+            )?;
         }
         self.check_throughput(&next, location)?;
         self.planned = next;
@@ -337,6 +337,36 @@ fn operations(from: &[Cargo], to: &[Cargo]) -> u64 {
         .map(|c| c.quantity.saturating_sub(quantity(to, c.destination)))
         .sum();
     loads.max(unloads)
+}
+
+#[derive(Clone, Copy)]
+enum Transfer {
+    Load(usize),
+    Unload(usize),
+    Swap { load: usize, unload: usize },
+}
+
+impl Transfer {
+    fn load(self) -> Option<usize> {
+        match self {
+            Transfer::Load(destination)
+            | Transfer::Swap {
+                load: destination, ..
+            } => Some(destination),
+            Transfer::Unload(_) => None,
+        }
+    }
+
+    fn unload(self) -> Option<usize> {
+        match self {
+            Transfer::Unload(destination)
+            | Transfer::Swap {
+                unload: destination,
+                ..
+            } => Some(destination),
+            Transfer::Load(_) => None,
+        }
+    }
 }
 
 fn add_dock_cargo(state: &mut WorldState, cargo: DockCargo) -> Result<(), Error> {
