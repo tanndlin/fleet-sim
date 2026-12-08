@@ -5,6 +5,7 @@ use serde::Deserialize;
 pub use crate::commands::{
     dock_command::DockCommand, get_state_command::GetStateCommand, init_command::InitCommand,
     set_destination_command::SetDestinationCommand, tick_command::TickCommand,
+    undock_command::UndockCommand,
 };
 
 mod dock_command;
@@ -12,6 +13,7 @@ mod get_state_command;
 mod init_command;
 mod set_destination_command;
 mod tick_command;
+mod undock_command;
 
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(
@@ -26,6 +28,7 @@ pub enum Command {
     SetDestination(SetDestinationCommand),
     GetState(GetStateCommand),
     Dock(DockCommand),
+    Undock(UndockCommand),
 }
 
 impl FromStr for Command {
@@ -123,6 +126,19 @@ mod test {
         assert_eq!(
             cmd,
             Command::Dock(DockCommand {
+                vessel_id: "a".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn parses_undock() {
+        let cmd: Command = r#"{"command":"undock","parameters":{"vessel_id":"a"}}"#
+            .parse()
+            .unwrap();
+        assert_eq!(
+            cmd,
+            Command::Undock(UndockCommand {
                 vessel_id: "a".to_string(),
             })
         );
