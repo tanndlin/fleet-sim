@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::util::{LocationIndex, Tick};
 
@@ -40,8 +40,7 @@ pub struct Cargo {
     pub quantity: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct DockCargo {
     pub location: LocationIndex,
     pub destination: LocationIndex,
@@ -51,14 +50,64 @@ pub struct DockCargo {
 impl WorldState {
     /// Raises an existing entry in place, so entries stay in the order they were first added.
     pub fn add_dock_cargo(&mut self, cargo: DockCargo) {
-        match self
-            .cargo
-            .iter_mut()
-            .find(|c| c.location == cargo.location && c.destination == cargo.destination)
-        {
-            Some(entry) => entry.quantity = entry.quantity.saturating_add(cargo.quantity),
+        match self.dock_entry(cargo.location, cargo.destination) {
+            Some(i) => {
+                let entry = &mut self.cargo[i];
+                entry.quantity = entry.quantity.saturating_add(cargo.quantity);
+            }
             None => self.cargo.push(cargo),
         }
+    }
+
+    pub fn has_dock_cargo(&self, location: LocationIndex, destination: LocationIndex) -> bool {
+        self.dock_entry(location, destination).is_some()
+    }
+
+    /// Removes one unit, dropping the entry when none are left.
+    pub fn remove_dock_cargo(&mut self, location: LocationIndex, destination: LocationIndex) {
+        if let Some(i) = self.dock_entry(location, destination) {
+            self.cargo[i].quantity -= 1;
+            if self.cargo[i].quantity == 0 {
+                self.cargo.remove(i);
+            }
+        }
+    }
+
+    fn dock_entry(&self, location: LocationIndex, destination: LocationIndex) -> Option<usize> {
+        self.cargo
+            .iter()
+            .position(|c| c.location == location && c.destination == destination)
+    }
+}
+
+impl Vessel {
+    /// Adds one unit, keeping entries in the order they were first added.
+    pub fn add_cargo(&mut self, destination: LocationIndex) {
+        match self.entry(destination) {
+            Some(i) => self.cargo[i].quantity = self.cargo[i].quantity.saturating_add(1),
+            None => self.cargo.push(Cargo {
+                destination,
+                quantity: 1,
+            }),
+        }
+    }
+
+    pub fn has_cargo(&self, destination: LocationIndex) -> bool {
+        self.entry(destination).is_some()
+    }
+
+    /// Removes one unit, dropping the entry when none are left.
+    pub fn remove_cargo(&mut self, destination: LocationIndex) {
+        if let Some(i) = self.entry(destination) {
+            self.cargo[i].quantity -= 1;
+            if self.cargo[i].quantity == 0 {
+                self.cargo.remove(i);
+            }
+        }
+    }
+
+    fn entry(&self, destination: LocationIndex) -> Option<usize> {
+        self.cargo.iter().position(|c| c.destination == destination)
     }
 }
 
@@ -70,10 +119,10 @@ mod test {
     fn vessel_cargo_follows_state_fields() {
         let vessel = Vessel {
             state: VesselState::Idle {
-                location: LocationIndex(0),
+                location: LocationIndex::unchecked(0),
             },
             cargo: vec![Cargo {
-                destination: LocationIndex(2),
+                destination: LocationIndex::unchecked(2),
                 quantity: 1,
             }],
         };
@@ -86,8 +135,8 @@ mod test {
     /// In a real API this fn would take in `LocationIndex`s so its on the caller to enforce checked indices
     fn dock_cargo(location: usize, destination: usize, quantity: u64) -> DockCargo {
         DockCargo {
-            location: LocationIndex(location),
-            destination: LocationIndex(destination),
+            location: LocationIndex::unchecked(location),
+            destination: LocationIndex::unchecked(destination),
             quantity,
         }
     }
@@ -117,7 +166,7 @@ mod test {
     fn docked_vessel_format() {
         let vessel = Vessel {
             state: VesselState::Docked {
-                location: LocationIndex(1),
+                location: LocationIndex::unchecked(1),
             },
             cargo: Vec::new(),
         };
@@ -128,10 +177,55 @@ mod test {
     }
 
     #[test]
+    fn remove_dock_cargo_drops_empty_entry_and_readds_at_end() {
+        let mut state = WorldState {
+            tick: Tick(0),
+            vessels: BTreeMap::new(),
+            cargo: vec![dock_cargo(0, 2, 2), dock_cargo(0, 1, 1)],
+        };
+        state.remove_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2));
+        assert_eq!(state.cargo, vec![dock_cargo(0, 2, 1), dock_cargo(0, 1, 1)]);
+        state.remove_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2));
+        assert!(!state.has_dock_cargo(LocationIndex::unchecked(0), LocationIndex::unchecked(2)));
+        state.add_dock_cargo(dock_cargo(0, 2, 1));
+        assert_eq!(state.cargo, vec![dock_cargo(0, 1, 1), dock_cargo(0, 2, 1)]);
+    }
+
+    #[test]
+    fn vessel_cargo_add_and_remove_keep_order() {
+        let mut vessel = Vessel {
+            state: VesselState::Idle {
+                location: LocationIndex::unchecked(0),
+            },
+            cargo: Vec::new(),
+        };
+        vessel.add_cargo(LocationIndex::unchecked(2));
+        vessel.add_cargo(LocationIndex::unchecked(1));
+        vessel.add_cargo(LocationIndex::unchecked(2));
+        assert_eq!(
+            serde_json::to_value(&vessel.cargo).unwrap(),
+            serde_json::json!([
+                {"destination": 2, "quantity": 2},
+                {"destination": 1, "quantity": 1},
+            ])
+        );
+        vessel.remove_cargo(LocationIndex::unchecked(1));
+        assert!(!vessel.has_cargo(LocationIndex::unchecked(1)));
+        vessel.add_cargo(LocationIndex::unchecked(1));
+        assert_eq!(
+            serde_json::to_value(&vessel.cargo).unwrap(),
+            serde_json::json!([
+                {"destination": 2, "quantity": 2},
+                {"destination": 1, "quantity": 1},
+            ])
+        );
+    }
+
+    #[test]
     fn dock_cargo_field_order() {
         let cargo = DockCargo {
-            location: LocationIndex(0),
-            destination: LocationIndex(2),
+            location: LocationIndex::unchecked(0),
+            destination: LocationIndex::unchecked(2),
             quantity: 1,
         };
         assert_eq!(

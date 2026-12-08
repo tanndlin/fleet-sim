@@ -64,6 +64,9 @@ fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, E
         Command::GetState(_) => simulation.state(),
         Command::Dock(command) => simulation.dock(command)?,
         Command::Undock(command) => simulation.undock(command)?,
+        Command::Load(command) => simulation.load(command)?,
+        Command::Unload(command) => simulation.unload(command)?,
+        Command::Swap(command) => simulation.swap(command)?,
     };
     Ok(state.clone())
 }

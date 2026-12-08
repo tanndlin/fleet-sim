@@ -3,17 +3,22 @@ use std::str::FromStr;
 use serde::Deserialize;
 
 pub use crate::commands::{
-    dock_command::DockCommand, get_state_command::GetStateCommand, init_command::InitCommand,
-    set_destination_command::SetDestinationCommand, tick_command::TickCommand,
-    undock_command::UndockCommand,
+    cargo_manifest_entry::CargoManifestEntry, dock_command::DockCommand,
+    get_state_command::GetStateCommand, init_command::InitCommand, load_command::LoadCommand,
+    set_destination_command::SetDestinationCommand, swap_command::SwapCommand,
+    tick_command::TickCommand, undock_command::UndockCommand, unload_command::UnloadCommand,
 };
 
+mod cargo_manifest_entry;
 mod dock_command;
 mod get_state_command;
 mod init_command;
+mod load_command;
 mod set_destination_command;
+mod swap_command;
 mod tick_command;
 mod undock_command;
+mod unload_command;
 
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(
@@ -29,6 +34,9 @@ pub enum Command {
     GetState(GetStateCommand),
     Dock(DockCommand),
     Undock(UndockCommand),
+    Load(LoadCommand),
+    Unload(UnloadCommand),
+    Swap(SwapCommand),
 }
 
 impl FromStr for Command {
@@ -43,8 +51,7 @@ impl FromStr for Command {
 mod test {
     use super::*;
     use crate::commands::init_command::VesselInit;
-    use crate::util::{LocationIndex, Tick};
-    use crate::world_state::DockCargo;
+    use crate::util::Tick;
 
     #[test]
     fn parses_init() {
@@ -63,7 +70,7 @@ mod test {
                 dock_throughput: vec![1, 2],
                 vessels: vec![VesselInit {
                     id: "a".to_string(),
-                    location: LocationIndex(1),
+                    location: 1,
                 }],
                 cargo_manifest: Vec::new(),
             })
@@ -87,9 +94,9 @@ mod test {
         assert_eq!(
             cmd,
             Command::Tick(TickCommand {
-                cargo_manifest: vec![DockCargo {
-                    location: LocationIndex(0),
-                    destination: LocationIndex(1),
+                cargo_manifest: vec![CargoManifestEntry {
+                    location: 0,
+                    destination: 1,
                     quantity: 2,
                 }],
             })
@@ -113,7 +120,7 @@ mod test {
             cmd,
             Command::SetDestination(SetDestinationCommand {
                 vessel_id: "a".to_string(),
-                destination: LocationIndex(2),
+                destination: 2,
             })
         );
     }
@@ -140,6 +147,51 @@ mod test {
             cmd,
             Command::Undock(UndockCommand {
                 vessel_id: "a".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn parses_load() {
+        let cmd: Command = r#"{"command":"load","parameters":{"vessel_id":"a","destination":2}}"#
+            .parse()
+            .unwrap();
+        assert_eq!(
+            cmd,
+            Command::Load(LoadCommand {
+                vessel_id: "a".to_string(),
+                destination: 2,
+            })
+        );
+    }
+
+    #[test]
+    fn parses_unload() {
+        let cmd: Command = r#"{"command":"unload","parameters":{"vessel_id":"a","destination":2}}"#
+            .parse()
+            .unwrap();
+        assert_eq!(
+            cmd,
+            Command::Unload(UnloadCommand {
+                vessel_id: "a".to_string(),
+                destination: 2,
+            })
+        );
+    }
+
+    #[test]
+    fn parses_swap() {
+        let cmd: Command = r#"{"command":"swap","parameters":{
+            "vessel_id":"a","load_destination":1,"unload_destination":2
+        }}"#
+        .parse()
+        .unwrap();
+        assert_eq!(
+            cmd,
+            Command::Swap(SwapCommand {
+                vessel_id: "a".to_string(),
+                load_destination: 1,
+                unload_destination: 2,
             })
         );
     }

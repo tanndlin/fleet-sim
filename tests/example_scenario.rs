@@ -247,15 +247,77 @@ const CARGO_EXAMPLE_STEPS: &[Step] = &[
     },
 ];
 
+const DOCK_THROUGHPUT_STEPS: &[Step] = &[
+    Step {
+        note: "init with 3 units at location 0, throughput 1",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0},{"id":"v2","location":0}],"cargo_manifest":[{"location":0,"destination":1,"quantity":3}]}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":3}]}}"#,
+    },
+    Step {
+        note: "dock v1",
+        command: r#"{"command":"dock","parameters":{"vessel_id":"v1"}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"docked","location":0,"cargo":[]},"v2":{"state":"idle","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":3}]}}"#,
+    },
+    Step {
+        note: "dock v2",
+        command: r#"{"command":"dock","parameters":{"vessel_id":"v2"}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"docked","location":0,"cargo":[]},"v2":{"state":"docked","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":3}]}}"#,
+    },
+    Step {
+        note: "tick 1 commits both docks",
+        command: r#"{"command":"tick","parameters":{}}"#,
+        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"docked","location":0,"cargo":[]},"v2":{"state":"docked","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":3}]}}"#,
+    },
+    Step {
+        note: "v1 loads, using the dock's only operation",
+        command: r#"{"command":"load","parameters":{"vessel_id":"v1","destination":1}}"#,
+        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"docked","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":2}]}}"#,
+    },
+    Step {
+        note: "rejected: v2 shares the dock's throughput",
+        command: r#"{"command":"load","parameters":{"vessel_id":"v2","destination":1}}"#,
+        response: r#"{"status":"error","payload":{"message":"transfer of 2 operations exceeds dock throughput of 1 at location 0"}}"#,
+    },
+    Step {
+        note: "tick 2 resets throughput",
+        command: r#"{"command":"tick","parameters":{}}"#,
+        response: r#"{"status":"ok","payload":{"tick":2,"vessels":{"v1":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"docked","location":0,"cargo":[]}},"cargo":[{"location":0,"destination":1,"quantity":2}]}}"#,
+    },
+    Step {
+        note: "v2 loads",
+        command: r#"{"command":"load","parameters":{"vessel_id":"v2","destination":1}}"#,
+        response: r#"{"status":"ok","payload":{"tick":2,"vessels":{"v1":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]}},"cargo":[{"location":0,"destination":1,"quantity":1}]}}"#,
+    },
+    Step {
+        note: "undock v1, keeping its cargo",
+        command: r#"{"command":"undock","parameters":{"vessel_id":"v1"}}"#,
+        response: r#"{"status":"ok","payload":{"tick":2,"vessels":{"v1":{"state":"idle","location":0,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]}},"cargo":[{"location":0,"destination":1,"quantity":1}]}}"#,
+    },
+    Step {
+        note: "rejected: v1 is undocking",
+        command: r#"{"command":"unload","parameters":{"vessel_id":"v1","destination":1}}"#,
+        response: r#"{"status":"error","payload":{"message":"vessel v1 is not docked"}}"#,
+    },
+    Step {
+        note: "tick 3 commits the undock",
+        command: r#"{"command":"tick","parameters":{}}"#,
+        response: r#"{"status":"ok","payload":{"tick":3,"vessels":{"v1":{"state":"idle","location":0,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"docked","location":0,"cargo":[{"destination":1,"quantity":1}]}},"cargo":[{"location":0,"destination":1,"quantity":1}]}}"#,
+    },
+];
+
 #[test]
 fn example_scenario() {
     run_scenario(EXAMPLE_STEPS);
 }
 
 #[test]
-#[ignore = "cargo and docks not implemented yet"]
 fn cargo_example_scenario() {
     run_scenario(CARGO_EXAMPLE_STEPS);
+}
+
+#[test]
+fn dock_throughput_is_shared_and_resets() {
+    run_scenario(DOCK_THROUGHPUT_STEPS);
 }
 
 #[test]
