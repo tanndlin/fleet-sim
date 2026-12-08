@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::commands::{
     CargoManifestEntry, DockCommand, InitCommand, LoadCommand, SetDestinationCommand, SwapCommand,
-    TickCommand, UndockCommand, UnloadCommand,
+    TickCommand, UndockCommand, UnloadCommand, VesselInit,
 };
 use crate::error::Error;
 use crate::util::{LocationIndex, Tick};
@@ -37,18 +37,12 @@ impl TryFrom<InitCommand> for Simulation {
 
         let mut states = BTreeMap::new();
         for vessel in vessels {
-            let location =
-                LocationIndex::checked(vessel.location, travel_times.len()).ok_or_else(|| {
-                    Error::VesselLocationOutOfRange {
-                        vessel_id: vessel.id.clone(),
-                        location: vessel.location,
-                    }
-                })?;
-            if states.contains_key(&vessel.id) {
-                return Err(Error::DuplicateVesselId(vessel.id));
+            let VesselInit { id, location } = vessel.check(travel_times.len())?;
+            if states.contains_key(&id) {
+                return Err(Error::DuplicateVesselId(id));
             }
             states.insert(
-                vessel.id,
+                id,
                 Vessel {
                     state: VesselState::Idle { location },
                     cargo: Vec::new(),
@@ -87,16 +81,13 @@ impl Simulation {
         let SetDestinationCommand {
             vessel_id,
             destination,
-        } = command;
+        } = command.check(self.locations())?;
 
         let location = match self.committed.vessels.get(&vessel_id).map(|v| v.state) {
             None => return Err(Error::UnknownVessel(vessel_id)),
             Some(VesselState::Idle { location }) => location,
             Some(_) => return Err(Error::VesselNotIdle(vessel_id)),
         };
-        let destination = self
-            .location(destination)
-            .ok_or(Error::DestinationOutOfRange(destination))?;
         if destination == location {
             self.plan_state(&vessel_id, VesselState::Idle { location });
             return Ok(&self.planned);
@@ -158,7 +149,7 @@ impl Simulation {
         let LoadCommand {
             vessel_id,
             destination,
-        } = command;
+        } = command.check(self.locations())?;
         self.transfer(&vessel_id, Transfer::Load(destination))
     }
 
@@ -166,7 +157,7 @@ impl Simulation {
         let UnloadCommand {
             vessel_id,
             destination,
-        } = command;
+        } = command.check(self.locations())?;
         self.transfer(&vessel_id, Transfer::Unload(destination))
     }
 
@@ -175,7 +166,7 @@ impl Simulation {
             vessel_id,
             load_destination,
             unload_destination,
-        } = command;
+        } = command.check(self.locations())?;
         self.transfer(
             &vessel_id,
             Transfer::Swap {
@@ -189,12 +180,8 @@ impl Simulation {
     /// Both halves of a swap are checked against the planned state from before it.
     fn transfer(&mut self, vessel_id: &str, transfer: Transfer) -> Result<&WorldState, Error> {
         let location = self.docked_location(vessel_id)?;
-        let in_range = |index| {
-            self.location(index)
-                .ok_or(Error::DestinationOutOfRange(index))
-        };
-        let load = transfer.load().map(in_range).transpose()?;
-        let unload = transfer.unload().map(in_range).transpose()?;
+        let load = transfer.load();
+        let unload = transfer.unload();
 
         let mut next = self.planned.clone();
         if let Some(destination) = load
@@ -278,7 +265,7 @@ impl Simulation {
     /// A rejected tick leaves the simulation where it was.
     pub fn tick(&mut self, command: TickCommand) -> Result<&WorldState, Error> {
         let TickCommand { cargo_manifest } = command;
-        let cargo_manifest = check_cargo_manifest(cargo_manifest, self.travel_times.len())?;
+        let cargo_manifest = check_cargo_manifest(cargo_manifest, self.locations())?;
 
         let tick = Tick(
             self.planned
@@ -308,8 +295,8 @@ impl Simulation {
         Ok(&self.planned)
     }
 
-    fn location(&self, index: usize) -> Option<LocationIndex> {
-        LocationIndex::checked(index, self.travel_times.len())
+    fn locations(&self) -> usize {
+        self.travel_times.len()
     }
 
     /// Keeps the vessel's planned cargo.
@@ -341,13 +328,16 @@ fn operations(from: &[Cargo], to: &[Cargo]) -> u64 {
 
 #[derive(Clone, Copy)]
 enum Transfer {
-    Load(usize),
-    Unload(usize),
-    Swap { load: usize, unload: usize },
+    Load(LocationIndex),
+    Unload(LocationIndex),
+    Swap {
+        load: LocationIndex,
+        unload: LocationIndex,
+    },
 }
 
 impl Transfer {
-    fn load(self) -> Option<usize> {
+    fn load(self) -> Option<LocationIndex> {
         match self {
             Transfer::Load(destination)
             | Transfer::Swap {
@@ -357,7 +347,7 @@ impl Transfer {
         }
     }
 
-    fn unload(self) -> Option<usize> {
+    fn unload(self) -> Option<LocationIndex> {
         match self {
             Transfer::Unload(destination)
             | Transfer::Swap {
@@ -404,31 +394,7 @@ fn check_cargo_manifest(
     manifest
         .into_iter()
         .enumerate()
-        .map(|(i, entry)| {
-            let location = LocationIndex::checked(entry.location, locations).ok_or(
-                Error::ManifestLocationOutOfRange {
-                    entry: i,
-                    location: entry.location,
-                },
-            )?;
-            let destination = LocationIndex::checked(entry.destination, locations).ok_or(
-                Error::ManifestDestinationOutOfRange {
-                    entry: i,
-                    destination: entry.destination,
-                },
-            )?;
-            if destination == location {
-                return Err(Error::ManifestDestinationIsLocation { entry: i });
-            }
-            if entry.quantity == 0 {
-                return Err(Error::ManifestZeroQuantity { entry: i });
-            }
-            Ok(DockCargo {
-                location,
-                destination,
-                quantity: entry.quantity,
-            })
-        })
+        .map(|(i, entry)| entry.check(i, locations))
         .collect()
 }
 
@@ -454,7 +420,7 @@ mod test {
     fn send(sim: &mut Simulation, id: &str, destination: usize) -> Result<WorldState, Error> {
         sim.set_destination(SetDestinationCommand {
             vessel_id: id.to_string(),
-            destination,
+            destination: LocationIndex::new(destination),
         })
         .cloned()
     }
@@ -465,7 +431,7 @@ mod test {
 
     fn idle(location: usize) -> VesselState {
         VesselState::Idle {
-            location: LocationIndex::unchecked(location),
+            location: LocationIndex::assume_checked(location),
         }
     }
 
@@ -493,14 +459,14 @@ mod test {
 
     fn docked(location: usize) -> VesselState {
         VesselState::Docked {
-            location: LocationIndex::unchecked(location),
+            location: LocationIndex::assume_checked(location),
         }
     }
 
     fn transit(from: usize, to: usize, arrives_at_tick: u64) -> VesselState {
         VesselState::Transit {
-            from: LocationIndex::unchecked(from),
-            to: LocationIndex::unchecked(to),
+            from: LocationIndex::assume_checked(from),
+            to: LocationIndex::assume_checked(to),
             arrives_at_tick: Tick(arrives_at_tick),
         }
     }
@@ -754,6 +720,15 @@ mod test {
         let mut sim = two_vessels();
         assert_eq!(
             send(&mut sim, "v1", 3).unwrap_err(),
+            Error::DestinationOutOfRange(3)
+        );
+    }
+
+    #[test]
+    fn set_destination_checks_destination_before_vessel() {
+        let mut sim = two_vessels();
+        assert_eq!(
+            send(&mut sim, "v9", 3).unwrap_err(),
             Error::DestinationOutOfRange(3)
         );
     }
@@ -1120,7 +1095,7 @@ mod test {
     fn load(sim: &mut Simulation, id: &str, destination: usize) -> Result<WorldState, Error> {
         sim.load(LoadCommand {
             vessel_id: id.to_string(),
-            destination,
+            destination: LocationIndex::new(destination),
         })
         .cloned()
     }
@@ -1128,7 +1103,7 @@ mod test {
     fn unload(sim: &mut Simulation, id: &str, destination: usize) -> Result<WorldState, Error> {
         sim.unload(UnloadCommand {
             vessel_id: id.to_string(),
-            destination,
+            destination: LocationIndex::new(destination),
         })
         .cloned()
     }
@@ -1141,8 +1116,8 @@ mod test {
     ) -> Result<WorldState, Error> {
         sim.swap(SwapCommand {
             vessel_id: id.to_string(),
-            load_destination,
-            unload_destination,
+            load_destination: LocationIndex::new(load_destination),
+            unload_destination: LocationIndex::new(unload_destination),
         })
         .cloned()
     }
@@ -1225,6 +1200,15 @@ mod test {
         let mut sim = cargo_sim();
         assert_eq!(
             load(&mut sim, "v1", 3).unwrap_err(),
+            Error::DestinationOutOfRange(3)
+        );
+    }
+
+    #[test]
+    fn transfer_checks_destination_before_vessel() {
+        let mut sim = two_vessels();
+        assert_eq!(
+            load(&mut sim, "v9", 3).unwrap_err(),
             Error::DestinationOutOfRange(3)
         );
     }
@@ -1372,7 +1356,7 @@ mod test {
         let mut sim = cargo_sim();
         for state in [&mut sim.planned, &mut sim.committed] {
             state.vessels.get_mut("v1").unwrap().cargo = vec![crate::world_state::Cargo {
-                destination: LocationIndex::unchecked(2),
+                destination: LocationIndex::assume_checked(2),
                 quantity: u64::MAX,
             }];
         }

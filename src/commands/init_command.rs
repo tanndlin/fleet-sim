@@ -1,7 +1,8 @@
 use serde::Deserialize;
 
 use crate::commands::CargoManifestEntry;
-use crate::util::Tick;
+use crate::error::Error;
+use crate::util::{Checked, LocationIndex, Tick, Unchecked};
 
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -14,8 +15,27 @@ pub struct InitCommand {
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct VesselInit {
+#[serde(
+    deny_unknown_fields,
+    bound(deserialize = "LocationIndex<State>: Deserialize<'de>")
+)]
+pub struct VesselInit<State = Unchecked> {
     pub id: String,
-    pub location: usize,
+    pub location: LocationIndex<State>,
+}
+
+impl VesselInit {
+    pub fn check(self, locations: usize) -> Result<VesselInit<Checked>, Error> {
+        let location =
+            self.location
+                .check(locations)
+                .ok_or_else(|| Error::VesselLocationOutOfRange {
+                    vessel_id: self.id.clone(),
+                    location: self.location.get(),
+                })?;
+        Ok(VesselInit {
+            id: self.id,
+            location,
+        })
+    }
 }

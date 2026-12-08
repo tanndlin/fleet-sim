@@ -326,9 +326,9 @@
         \subsubsection{Errors}
             Checked in this order; the first failure is reported.
             \begin{itemize}
+                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
                 \item Vessel not \texttt{idle} in its \textbf{committed state}, including docked: \texttt{vessel <id> is not idle}
-                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Arrival tick exceeds the maximum tick: \texttt{arrival tick for vessel <id> overflows}
             \end{itemize}
 
@@ -446,9 +446,9 @@
         \subsubsection{Errors}
             Checked in this order; the first failure is reported.
             \begin{itemize}
+                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
                 \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
-                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} at the dock: \texttt{no cargo for destination <destination> at location <location>}
                 \item The vessel's quantity for the destination would exceed the maximum quantity: \texttt{vessel <id> cargo for destination <destination> overflows}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
@@ -492,9 +492,9 @@
         \subsubsection{Errors}
             Checked in this order; the first failure is reported.
             \begin{itemize}
+                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
                 \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
-                \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item No cargo for \texttt{destination} on the vessel: \texttt{vessel <id> has no cargo for destination <destination>}
                 \item The dock's quantity for the destination would exceed the maximum quantity: \texttt{cargo for destination <destination> at location <location> overflows}
                 \item Throughput exceeded: \texttt{transfer of <n> operations exceeds dock throughput of <throughput> at location <location>}
@@ -540,10 +540,10 @@
         \subsubsection{Errors}
             Checked in this order; the first failure is reported.
             \begin{itemize}
-                \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item \texttt{load\_destination} is not a valid index: \texttt{destination <load\_destination> is out of range}
                 \item \texttt{unload\_destination} is not a valid index: \texttt{destination <unload\_destination> is out of range}
+                \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
+                \item Vessel not docked in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
                 \item No cargo for \texttt{load\_destination} at the dock: \texttt{no cargo for destination <load\_destination> at location <location>}
                 \item No cargo for \texttt{unload\_destination} on the vessel: \texttt{vessel <id> has no cargo for destination <unload\_destination>}
                 \item The vessel's quantity for \texttt{load\_destination} would exceed the maximum quantity: \texttt{vessel <id> cargo for destination <load\_destination> overflows}
