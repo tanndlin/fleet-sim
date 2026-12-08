@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::commands::{InitCommand, SetDestinationCommand, TickCommand};
+use crate::commands::{DockCommand, InitCommand, SetDestinationCommand, TickCommand};
 use crate::util::Tick;
 use crate::world_state::{DockCargo, Vessel, VesselState, WorldState};
 
@@ -87,6 +87,9 @@ impl Simulation {
 
         let location = match self.committed.vessels.get(&vessel_id).map(|v| v.state) {
             None => return Err(format!("unknown vessel {vessel_id}")),
+            Some(VesselState::Docked { .. }) => {
+                return Err(format!("vessel {vessel_id} is docked"));
+            }
             Some(VesselState::Transit { .. }) => {
                 return Err(format!("vessel {vessel_id} is not idle"));
             }
@@ -117,6 +120,19 @@ impl Simulation {
                 arrives_at_tick,
             },
         );
+        Ok(&self.planned)
+    }
+
+    pub fn dock(&mut self, command: DockCommand) -> Result<&WorldState, String> {
+        let DockCommand { vessel_id } = command;
+        let location = match self.committed.vessels.get(&vessel_id).map(|v| v.state) {
+            None => return Err(format!("unknown vessel {vessel_id}")),
+            Some(VesselState::Transit { .. }) => {
+                return Err(format!("vessel {vessel_id} is in transit"));
+            }
+            Some(VesselState::Idle { location } | VesselState::Docked { location }) => location,
+        };
+        self.plan_state(&vessel_id, VesselState::Docked { location });
         Ok(&self.planned)
     }
 
@@ -233,6 +249,19 @@ mod test {
 
     fn idle(location: usize) -> VesselState {
         VesselState::Idle {
+            location: LocationIndex(location),
+        }
+    }
+
+    fn dock(sim: &mut Simulation, id: &str) -> Result<WorldState, String> {
+        sim.dock(DockCommand {
+            vessel_id: id.to_string(),
+        })
+        .cloned()
+    }
+
+    fn docked(location: usize) -> VesselState {
+        VesselState::Docked {
             location: LocationIndex(location),
         }
     }
@@ -598,6 +627,77 @@ mod test {
         );
         assert_eq!(sim.state(), &before);
         assert_eq!(sim.committed.tick, Tick(0));
+    }
+
+    #[test]
+    fn dock_plans_docked_at_committed_location() {
+        let mut sim = two_vessels();
+        dock(&mut sim, "v1").unwrap();
+        assert_eq!(vessel(&sim, "v1"), docked(0));
+        assert_eq!(sim.committed.vessels["v1"].state, idle(0));
+    }
+
+    #[test]
+    fn tick_commits_dock_and_keeps_vessel_docked() {
+        let mut sim = two_vessels();
+        dock(&mut sim, "v1").unwrap();
+        sim.tick(TickCommand::default()).unwrap();
+        assert_eq!(sim.committed.vessels["v1"].state, docked(0));
+        sim.tick(TickCommand::default()).unwrap();
+        assert_eq!(vessel(&sim, "v1"), docked(0));
+    }
+
+    #[test]
+    fn dock_overrides_planned_transit() {
+        let mut sim = two_vessels();
+        send(&mut sim, "v1", 2).unwrap();
+        dock(&mut sim, "v1").unwrap();
+        assert_eq!(vessel(&sim, "v1"), docked(0));
+    }
+
+    #[test]
+    fn set_destination_overrides_planned_dock() {
+        let mut sim = two_vessels();
+        dock(&mut sim, "v1").unwrap();
+        send(&mut sim, "v1", 2).unwrap();
+        assert_eq!(vessel(&sim, "v1"), transit(0, 2, 7));
+    }
+
+    #[test]
+    fn dock_twice_is_noop() {
+        let mut sim = two_vessels();
+        let first = dock(&mut sim, "v1").unwrap();
+        assert_eq!(dock(&mut sim, "v1").unwrap(), first);
+    }
+
+    #[test]
+    fn dock_on_committed_docked_vessel_is_noop() {
+        let mut sim = two_vessels();
+        dock(&mut sim, "v1").unwrap();
+        let committed = sim.tick(TickCommand::default()).unwrap().clone();
+        assert_eq!(dock(&mut sim, "v1").unwrap(), committed);
+    }
+
+    #[test]
+    fn dock_rejects_unknown_vessel() {
+        let mut sim = two_vessels();
+        assert_eq!(dock(&mut sim, "v9").unwrap_err(), "unknown vessel v9");
+    }
+
+    #[test]
+    fn dock_rejects_vessel_in_transit() {
+        let mut sim = two_vessels();
+        send(&mut sim, "v1", 1).unwrap();
+        sim.tick(TickCommand::default()).unwrap();
+        assert_eq!(dock(&mut sim, "v1").unwrap_err(), "vessel v1 is in transit");
+    }
+
+    #[test]
+    fn set_destination_rejects_docked_vessel() {
+        let mut sim = two_vessels();
+        dock(&mut sim, "v1").unwrap();
+        sim.tick(TickCommand::default()).unwrap();
+        assert_eq!(send(&mut sim, "v1", 2).unwrap_err(), "vessel v1 is docked");
     }
 
     #[test]

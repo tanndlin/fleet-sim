@@ -24,6 +24,9 @@ pub enum VesselState {
     Idle {
         location: LocationIndex,
     },
+    Docked {
+        location: LocationIndex,
+    },
     Transit {
         from: LocationIndex,
         to: LocationIndex,
@@ -107,6 +110,20 @@ mod test {
                 dock_cargo(0, 1, 1),
                 dock_cargo(1, 2, 3)
             ]
+        );
+    }
+
+    #[test]
+    fn docked_vessel_format() {
+        let vessel = Vessel {
+            state: VesselState::Docked {
+                location: LocationIndex(1),
+            },
+            cargo: Vec::new(),
+        };
+        assert_eq!(
+            serde_json::to_string(&vessel).unwrap(),
+            r#"{"state":"docked","location":1,"cargo":[]}"#
         );
     }
 

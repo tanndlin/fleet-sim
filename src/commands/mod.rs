@@ -3,10 +3,11 @@ use std::str::FromStr;
 use serde::Deserialize;
 
 pub use crate::commands::{
-    get_state_command::GetStateCommand, init_command::InitCommand,
+    dock_command::DockCommand, get_state_command::GetStateCommand, init_command::InitCommand,
     set_destination_command::SetDestinationCommand, tick_command::TickCommand,
 };
 
+mod dock_command;
 mod get_state_command;
 mod init_command;
 mod set_destination_command;
@@ -24,6 +25,7 @@ pub enum Command {
     Tick(TickCommand),
     SetDestination(SetDestinationCommand),
     GetState(GetStateCommand),
+    Dock(DockCommand),
 }
 
 impl FromStr for Command {
@@ -109,6 +111,19 @@ mod test {
             Command::SetDestination(SetDestinationCommand {
                 vessel_id: "a".to_string(),
                 destination: LocationIndex(2),
+            })
+        );
+    }
+
+    #[test]
+    fn parses_dock() {
+        let cmd: Command = r#"{"command":"dock","parameters":{"vessel_id":"a"}}"#
+            .parse()
+            .unwrap();
+        assert_eq!(
+            cmd,
+            Command::Dock(DockCommand {
+                vessel_id: "a".to_string(),
             })
         );
     }
