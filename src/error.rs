@@ -37,9 +37,7 @@ pub enum Error {
         entry: usize,
     },
     UnknownVessel(String),
-    VesselDocked(String),
     VesselNotIdle(String),
-    VesselInTransit(String),
     VesselNotDocked(String),
     DestinationOutOfRange(usize),
     ArrivalOverflow(String),
@@ -96,9 +94,7 @@ impl fmt::Display for Error {
                 write!(f, "cargo_manifest[{entry}] quantity must be positive")
             }
             Error::UnknownVessel(id) => write!(f, "unknown vessel {id}"),
-            Error::VesselDocked(id) => write!(f, "vessel {id} is docked"),
             Error::VesselNotIdle(id) => write!(f, "vessel {id} is not idle"),
-            Error::VesselInTransit(id) => write!(f, "vessel {id} is in transit"),
             Error::VesselNotDocked(id) => write!(f, "vessel {id} is not docked"),
             Error::DestinationOutOfRange(destination) => {
                 write!(f, "destination {destination} is out of range")
@@ -216,9 +212,7 @@ mod test {
     fn vessel_messages() {
         assert_messages(&[
             (Error::UnknownVessel(id("v9")), "unknown vessel v9"),
-            (Error::VesselDocked(id("v1")), "vessel v1 is docked"),
             (Error::VesselNotIdle(id("v1")), "vessel v1 is not idle"),
-            (Error::VesselInTransit(id("v1")), "vessel v1 is in transit"),
             (Error::VesselNotDocked(id("v1")), "vessel v1 is not docked"),
             (
                 Error::DestinationOutOfRange(3),

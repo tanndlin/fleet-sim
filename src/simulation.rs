@@ -91,9 +91,8 @@ impl Simulation {
 
         let location = match self.committed.vessels.get(&vessel_id).map(|v| v.state) {
             None => return Err(Error::UnknownVessel(vessel_id)),
-            Some(VesselState::Docked { .. }) => return Err(Error::VesselDocked(vessel_id)),
-            Some(VesselState::Transit { .. }) => return Err(Error::VesselNotIdle(vessel_id)),
             Some(VesselState::Idle { location }) => location,
+            Some(_) => return Err(Error::VesselNotIdle(vessel_id)),
         };
         let destination = self
             .location(destination)
@@ -125,28 +124,32 @@ impl Simulation {
 
     pub fn dock(&mut self, command: DockCommand) -> Result<&WorldState, Error> {
         let DockCommand { vessel_id } = command;
-        let location = self.stationary_location(&vessel_id)?;
+        let location = self.stationary_location(&vessel_id, Error::VesselNotIdle)?;
         self.plan_state(&vessel_id, VesselState::Docked { location });
         Ok(&self.planned)
     }
 
     pub fn undock(&mut self, command: UndockCommand) -> Result<&WorldState, Error> {
         let UndockCommand { vessel_id } = command;
-        let location = self.stationary_location(&vessel_id)?;
+        let location = self.stationary_location(&vessel_id, Error::VesselNotDocked)?;
         if let Some(VesselState::Transit { .. }) =
             self.planned.vessels.get(&vessel_id).map(|v| v.state)
         {
-            return Err(Error::VesselInTransit(vessel_id));
+            return Err(Error::VesselNotDocked(vessel_id));
         }
         self.plan_state(&vessel_id, VesselState::Idle { location });
         Ok(&self.planned)
     }
 
     /// The vessel's committed location, if it is idle or docked there.
-    fn stationary_location(&self, vessel_id: &str) -> Result<LocationIndex, Error> {
+    fn stationary_location(
+        &self,
+        vessel_id: &str,
+        in_transit: fn(String) -> Error,
+    ) -> Result<LocationIndex, Error> {
         match self.committed.vessels.get(vessel_id).map(|v| v.state) {
             None => Err(Error::UnknownVessel(vessel_id.to_string())),
-            Some(VesselState::Transit { .. }) => Err(Error::VesselInTransit(vessel_id.to_string())),
+            Some(VesselState::Transit { .. }) => Err(in_transit(vessel_id.to_string())),
             Some(VesselState::Idle { location } | VesselState::Docked { location }) => Ok(location),
         }
     }
@@ -855,7 +858,7 @@ mod test {
         sim.tick(TickCommand::default()).unwrap();
         assert_eq!(
             dock(&mut sim, "v1").unwrap_err(),
-            Error::VesselInTransit("v1".to_string())
+            Error::VesselNotIdle("v1".to_string())
         );
     }
 
@@ -866,7 +869,7 @@ mod test {
         sim.tick(TickCommand::default()).unwrap();
         assert_eq!(
             send(&mut sim, "v1", 2).unwrap_err(),
-            Error::VesselDocked("v1".to_string())
+            Error::VesselNotIdle("v1".to_string())
         );
     }
 
@@ -932,7 +935,7 @@ mod test {
         sim.tick(TickCommand::default()).unwrap();
         assert_eq!(
             undock(&mut sim, "v1").unwrap_err(),
-            Error::VesselInTransit("v1".to_string())
+            Error::VesselNotDocked("v1".to_string())
         );
     }
 
@@ -943,7 +946,7 @@ mod test {
         let before = sim.state().clone();
         assert_eq!(
             undock(&mut sim, "v1").unwrap_err(),
-            Error::VesselInTransit("v1".to_string())
+            Error::VesselNotDocked("v1".to_string())
         );
         assert_eq!(sim.state(), &before);
     }
@@ -954,7 +957,7 @@ mod test {
         undock(&mut sim, "v1").unwrap();
         assert_eq!(
             send(&mut sim, "v1", 2).unwrap_err(),
-            Error::VesselDocked("v1".to_string())
+            Error::VesselNotIdle("v1".to_string())
         );
     }
 

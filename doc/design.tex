@@ -275,8 +275,7 @@
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel docked in last \textbf{committed state}: \texttt{vessel <id> is docked}
-                \item Vessel not \texttt{idle}: \texttt{vessel <id> is not idle}
+                \item Vessel not \texttt{idle} in its \textbf{committed state}, including docked: \texttt{vessel <id> is not idle}
                 \item Destination is not a valid index: \texttt{destination <destination> is out of range}
                 \item Arrival tick exceeds the maximum tick: \texttt{arrival tick for vessel <id> overflows}
             \end{itemize}
@@ -328,7 +327,7 @@
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel in \texttt{transit} in last \textbf{committed state}: \texttt{vessel <id> is in transit}
+                \item Vessel in \texttt{transit} in its \textbf{committed state}: \texttt{vessel <id> is not idle}
             \end{itemize}
         
         \subsubsection{Body}
@@ -360,7 +359,7 @@
             Checked in this order; the first failure is reported.
             \begin{itemize}
                 \item Unknown \texttt{vessel\_id}: \texttt{unknown vessel <id>}
-                \item Vessel in \texttt{transit} in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is in transit}
+                \item Vessel in \texttt{transit} in its \textbf{committed} or \textbf{planned state}: \texttt{vessel <id> is not docked}
             \end{itemize}
 
         \subsubsection{Body}
