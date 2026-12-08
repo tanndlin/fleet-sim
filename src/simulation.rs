@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::commands::{
-    CargoManifestEntry, DockCommand, InitCommand, LoadCommand, SetDestinationCommand, SwapCommand,
-    TickCommand, UndockCommand, UnloadCommand, VesselInit,
+    CargoManifestEntry, DockCommand, GetStateAtCommand, InitCommand, LoadCommand,
+    SetDestinationCommand, SwapCommand, TickCommand, UndockCommand, UnloadCommand, VesselInit,
 };
 use crate::error::Error;
 use crate::util::{LocationIndex, Tick};
@@ -12,6 +12,8 @@ pub struct Simulation {
     travel_times: Vec<Vec<Tick>>,
     dock_throughput: Vec<u32>,
     committed: WorldState,
+    /// Every committed state before `committed`, indexed by tick.
+    history: Vec<WorldState>,
     planned: WorldState,
 }
 
@@ -65,6 +67,7 @@ impl TryFrom<InitCommand> for Simulation {
             dock_throughput,
             planned: committed.clone(),
             committed,
+            history: Vec::new(),
         })
     }
 }
@@ -72,6 +75,21 @@ impl TryFrom<InitCommand> for Simulation {
 impl Simulation {
     pub fn state(&self) -> &WorldState {
         &self.planned
+    }
+
+    pub fn state_at(&self, command: GetStateAtCommand) -> Result<&WorldState, Error> {
+        let GetStateAtCommand { tick } = command;
+        let current = self.committed.tick;
+        if tick.0 > current.0 {
+            return Err(Error::FutureTick {
+                tick: tick.0,
+                current: current.0,
+            });
+        }
+        Ok(usize::try_from(tick.0)
+            .ok()
+            .and_then(|index| self.history.get(index))
+            .unwrap_or(&self.committed))
     }
 
     pub fn set_destination(
@@ -291,7 +309,8 @@ impl Simulation {
         }
         next.tick = tick;
         self.planned = next;
-        self.committed = self.planned.clone();
+        let previous = std::mem::replace(&mut self.committed, self.planned.clone());
+        self.history.push(previous);
         Ok(&self.planned)
     }
 
@@ -907,6 +926,84 @@ mod test {
             Error::TickOverflow
         );
         assert_eq!(sim.state().tick, Tick(u64::MAX));
+    }
+
+    fn state_at(sim: &Simulation, tick: u64) -> Result<WorldState, Error> {
+        sim.state_at(GetStateAtCommand { tick: Tick(tick) })
+            .cloned()
+    }
+
+    #[test]
+    fn state_at_0_is_the_init_state() {
+        let mut sim = init_with_manifest(json!([
+            {"location": 0, "destination": 1, "quantity": 2},
+        ]))
+        .unwrap();
+        let initial = sim.state().clone();
+        tick_with_manifest(
+            &mut sim,
+            json!([{"location": 1, "destination": 0, "quantity": 1}]),
+        )
+        .unwrap();
+        assert_eq!(state_at(&sim, 0).unwrap(), initial);
+    }
+
+    #[test]
+    fn state_at_returns_each_committed_state() {
+        let mut sim = two_vessels();
+        send(&mut sim, "v1", 1).unwrap();
+        let mut committed = vec![sim.committed.clone()];
+        for _ in 0..5 {
+            committed.push(sim.tick(TickCommand::default()).unwrap().clone());
+        }
+        for (tick, state) in committed.iter().enumerate() {
+            assert_eq!(&state_at(&sim, tick as u64).unwrap(), state);
+        }
+        assert_eq!(
+            state_at(&sim, 3).unwrap().vessels["v1"].state,
+            transit(0, 1, 4)
+        );
+        assert_eq!(state_at(&sim, 4).unwrap().vessels["v1"].state, idle(1));
+    }
+
+    #[test]
+    fn state_at_current_tick_ignores_planned_commands() {
+        let mut sim = two_vessels();
+        sim.tick(TickCommand::default()).unwrap();
+        let committed = sim.state().clone();
+        send(&mut sim, "v1", 1).unwrap();
+        assert_eq!(state_at(&sim, 1).unwrap(), committed);
+        assert_ne!(sim.state(), &committed);
+    }
+
+    #[test]
+    fn state_at_rejects_future_tick() {
+        let mut sim = two_vessels();
+        sim.tick(TickCommand::default()).unwrap();
+        assert_eq!(
+            state_at(&sim, 2).unwrap_err(),
+            Error::FutureTick {
+                tick: 2,
+                current: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn rejected_tick_is_not_recorded() {
+        let mut sim = two_vessels();
+        tick_with_manifest(
+            &mut sim,
+            json!([{"location": 0, "destination": 0, "quantity": 1}]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            state_at(&sim, 1).unwrap_err(),
+            Error::FutureTick {
+                tick: 1,
+                current: 0,
+            }
+        );
     }
 
     #[test]

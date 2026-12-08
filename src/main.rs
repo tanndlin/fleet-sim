@@ -64,6 +64,7 @@ fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, E
         Command::Tick(command) => simulation.tick(command)?,
         Command::SetDestination(command) => simulation.set_destination(command)?,
         Command::GetState(_) => simulation.state(),
+        Command::GetStateAt(command) => simulation.state_at(command)?,
         Command::Dock(command) => simulation.dock(command)?,
         Command::Undock(command) => simulation.undock(command)?,
         Command::Load(command) => simulation.load(command)?,

@@ -45,6 +45,10 @@ pub enum Error {
     DestinationOutOfRange(usize),
     ArrivalOverflow(String),
     TickOverflow,
+    FutureTick {
+        tick: u64,
+        current: u64,
+    },
     DockCargoOverflow {
         location: usize,
         destination: usize,
@@ -116,6 +120,9 @@ impl fmt::Display for Error {
             }
             Error::ArrivalOverflow(id) => write!(f, "arrival tick for vessel {id} overflows"),
             Error::TickOverflow => write!(f, "tick overflows"),
+            Error::FutureTick { tick, current } => {
+                write!(f, "tick {tick} is in the future (current tick: {current})")
+            }
             Error::DockCargoOverflow {
                 location,
                 destination,
@@ -176,6 +183,13 @@ mod test {
             (Error::InvalidCommand(id("bad")), "invalid command: bad"),
             (Error::NotInitialized, "simulation not initialized"),
             (Error::AlreadyInitialized, "simulation already initialized"),
+            (
+                Error::FutureTick {
+                    tick: 99,
+                    current: 13,
+                },
+                "tick 99 is in the future (current tick: 13)",
+            ),
         ]);
     }
 

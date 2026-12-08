@@ -3,6 +3,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+#[derive(Clone, Copy)]
 struct Step {
     note: &'static str,
     command: &'static str,
@@ -247,6 +248,48 @@ const CARGO_EXAMPLE_STEPS: &[Step] = &[
     },
 ];
 
+/// Continues `CARGO_EXAMPLE_STEPS` after tick 13.
+const HISTORY_EXAMPLE_STEPS: &[Step] = &[
+    Step {
+        note: "query state at a past tick",
+        command: r#"{"command":"get_state_at","parameters":{"tick":1}}"#,
+        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[{"location":0,"destination":2,"quantity":1},{"location":0,"destination":1,"quantity":1}]}}"#,
+    },
+    Step {
+        note: "query current tick, identical to get_state at tick boundary",
+        command: r#"{"command":"get_state_at","parameters":{"tick":13}}"#,
+        response: r#"{"status":"ok","payload":{"tick":13,"vessels":{"v1":{"state":"docked","location":2,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
+    },
+    Step {
+        note: "querying the future is an error",
+        command: r#"{"command":"get_state_at","parameters":{"tick":99}}"#,
+        response: r#"{"status":"error","payload":{"message":"tick 99 is in the future (current tick: 13)"}}"#,
+    },
+    Step {
+        note: "simulation state is unchanged after historical queries",
+        command: r#"{"command":"get_state","parameters":{}}"#,
+        response: r#"{"status":"ok","payload":{"tick":13,"vessels":{"v1":{"state":"docked","location":2,"cargo":[{"destination":1,"quantity":1}]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
+    },
+];
+
+const HISTORY_IGNORES_PLANNED_STEPS: &[Step] = &[
+    Step {
+        note: "init with 2 locations and 1 vessel",
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0}]}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
+    },
+    Step {
+        note: "send v1 to location 1",
+        command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":1}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":2,"cargo":[]}},"cargo":[]}}"#,
+    },
+    Step {
+        note: "the current tick's committed state does not include the planned trip",
+        command: r#"{"command":"get_state_at","parameters":{"tick":0}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
+    },
+];
+
 const DOCK_THROUGHPUT_STEPS: &[Step] = &[
     Step {
         note: "init with 3 units at location 0, throughput 1",
@@ -313,6 +356,16 @@ fn example_scenario() {
 #[test]
 fn cargo_example_scenario() {
     run_scenario(CARGO_EXAMPLE_STEPS);
+}
+
+#[test]
+fn history_example_scenario() {
+    run_scenario(&[CARGO_EXAMPLE_STEPS, HISTORY_EXAMPLE_STEPS].concat());
+}
+
+#[test]
+fn history_ignores_planned_commands() {
+    run_scenario(HISTORY_IGNORES_PLANNED_STEPS);
 }
 
 #[test]

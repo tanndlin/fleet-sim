@@ -8,6 +8,7 @@ use crate::util::{LocationIndex, Unchecked};
 pub use crate::commands::{
     cargo_manifest_entry::CargoManifestEntry,
     dock_command::DockCommand,
+    get_state_at_command::GetStateAtCommand,
     get_state_command::GetStateCommand,
     init_command::{InitCommand, VesselInit},
     load_command::LoadCommand,
@@ -20,6 +21,7 @@ pub use crate::commands::{
 
 mod cargo_manifest_entry;
 mod dock_command;
+mod get_state_at_command;
 mod get_state_command;
 mod init_command;
 mod load_command;
@@ -41,6 +43,7 @@ pub enum Command {
     Tick(TickCommand),
     SetDestination(SetDestinationCommand),
     GetState(GetStateCommand),
+    GetStateAt(GetStateAtCommand),
     Dock(DockCommand),
     Undock(UndockCommand),
     Load(LoadCommand),
@@ -124,6 +127,23 @@ mod test {
     fn parses_get_state() {
         let cmd: Command = r#"{"command":"get_state","parameters":{}}"#.parse().unwrap();
         assert_eq!(cmd, Command::GetState(GetStateCommand {}));
+    }
+
+    #[test]
+    fn parses_get_state_at() {
+        let cmd: Command = r#"{"command":"get_state_at","parameters":{"tick":5}}"#
+            .parse()
+            .unwrap();
+        assert_eq!(
+            cmd,
+            Command::GetStateAt(GetStateAtCommand { tick: Tick(5) })
+        );
+    }
+
+    #[test]
+    fn rejects_negative_tick() {
+        let result = r#"{"command":"get_state_at","parameters":{"tick":-1}}"#.parse::<Command>();
+        assert!(matches!(result, Err(Error::InvalidCommand(_))));
     }
 
     #[test]
