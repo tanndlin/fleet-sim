@@ -59,7 +59,7 @@ fn wait_for_init(
 fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, ErrorPayload> {
     let state = match line.parse::<Command>()? {
         Command::Init(_) => return Err("simulation already initialized".into()),
-        Command::Tick(_) => simulation.tick(),
+        Command::Tick(command) => simulation.tick(command)?,
         Command::SetDestination(command) => simulation.set_destination(command)?,
         Command::GetState(_) => simulation.state(),
     };

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::commands::{InitCommand, SetDestinationCommand};
+use crate::commands::{InitCommand, SetDestinationCommand, TickCommand};
 use crate::util::Tick;
 use crate::world_state::{DockCargo, Vessel, VesselState, WorldState};
 
@@ -120,7 +120,11 @@ impl Simulation {
         Ok(&self.planned)
     }
 
-    pub fn tick(&mut self) -> &WorldState {
+    /// A rejected manifest leaves the simulation where it was.
+    pub fn tick(&mut self, command: TickCommand) -> Result<&WorldState, String> {
+        let TickCommand { cargo_manifest } = command;
+        validate_cargo_manifest(&cargo_manifest, self.travel_times.len())?;
+
         let tick = Tick(self.planned.tick.0 + 1);
         for vessel in self.planned.vessels.values_mut() {
             if let VesselState::Transit {
@@ -133,9 +137,12 @@ impl Simulation {
                 vessel.state = VesselState::Idle { location: to };
             }
         }
+        for cargo in cargo_manifest {
+            self.planned.add_dock_cargo(cargo);
+        }
         self.planned.tick = tick;
         self.committed = self.planned.clone();
-        &self.planned
+        Ok(&self.planned)
     }
 
     /// Keeps the vessel's planned cargo.
@@ -419,8 +426,8 @@ mod test {
     #[test]
     fn set_destination_arrival_counts_from_current_tick() {
         let mut sim = two_vessels();
-        sim.tick();
-        sim.tick();
+        sim.tick(TickCommand::default()).unwrap();
+        sim.tick(TickCommand::default()).unwrap();
         send(&mut sim, "v2", 1).unwrap();
         assert_eq!(vessel(&sim, "v2"), transit(2, 1, 5));
     }
@@ -435,7 +442,7 @@ mod test {
     fn set_destination_rejects_vessel_in_transit() {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 1).unwrap();
-        sim.tick();
+        sim.tick(TickCommand::default()).unwrap();
         assert_eq!(
             send(&mut sim, "v1", 2).unwrap_err(),
             "vessel v1 is not idle"
@@ -474,7 +481,7 @@ mod test {
             "vessels": [{"id": "v1", "location": 0}],
         }))
         .unwrap();
-        sim.tick();
+        sim.tick(TickCommand::default()).unwrap();
         assert_eq!(
             send(&mut sim, "v1", 1).unwrap_err(),
             "arrival tick for vessel v1 overflows"
@@ -496,7 +503,7 @@ mod test {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 1).unwrap();
         for tick in 1..4 {
-            assert_eq!(sim.tick().tick, Tick(tick));
+            assert_eq!(sim.tick(TickCommand::default()).unwrap().tick, Tick(tick));
             assert_eq!(vessel(&sim, "v1"), transit(0, 1, 4));
         }
     }
@@ -506,7 +513,7 @@ mod test {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 1).unwrap();
         for _ in 0..4 {
-            sim.tick();
+            sim.tick(TickCommand::default()).unwrap();
         }
         assert_eq!(sim.state().tick, Tick(4));
         assert_eq!(vessel(&sim, "v1"), idle(1));
@@ -515,8 +522,82 @@ mod test {
     #[test]
     fn tick_leaves_idle_vessels_idle() {
         let mut sim = two_vessels();
-        sim.tick();
+        sim.tick(TickCommand::default()).unwrap();
         assert_eq!(vessel(&sim, "v2"), idle(2));
+    }
+
+    fn tick_with_manifest(sim: &mut Simulation, manifest: Value) -> Result<WorldState, String> {
+        let mut parameters = json!({});
+        parameters["cargo_manifest"] = manifest;
+        sim.tick(serde_json::from_value(parameters).unwrap())
+            .cloned()
+    }
+
+    #[test]
+    fn tick_adds_manifest_to_committed_docks() {
+        let mut sim = two_vessels();
+        let state = tick_with_manifest(
+            &mut sim,
+            json!([
+                {"location": 0, "destination": 2, "quantity": 1},
+                {"location": 0, "destination": 1, "quantity": 1},
+            ]),
+        )
+        .unwrap();
+        assert_eq!(state.tick, Tick(1));
+        assert_eq!(
+            serde_json::to_value(&state.cargo).unwrap(),
+            json!([
+                {"location": 0, "destination": 2, "quantity": 1},
+                {"location": 0, "destination": 1, "quantity": 1},
+            ])
+        );
+        assert_eq!(sim.committed, state);
+    }
+
+    #[test]
+    fn tick_manifest_adds_to_existing_dock_cargo() {
+        let mut sim = two_vessels();
+        tick_with_manifest(
+            &mut sim,
+            json!([{"location": 0, "destination": 2, "quantity": 1}]),
+        )
+        .unwrap();
+        let state = tick_with_manifest(
+            &mut sim,
+            json!([
+                {"location": 1, "destination": 0, "quantity": 4},
+                {"location": 0, "destination": 2, "quantity": 2},
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&state.cargo).unwrap(),
+            json!([
+                {"location": 0, "destination": 2, "quantity": 3},
+                {"location": 1, "destination": 0, "quantity": 4},
+            ])
+        );
+    }
+
+    #[test]
+    fn tick_rejects_invalid_manifest_without_advancing() {
+        let mut sim = two_vessels();
+        send(&mut sim, "v1", 1).unwrap();
+        let before = sim.state().clone();
+        assert_eq!(
+            tick_with_manifest(
+                &mut sim,
+                json!([
+                    {"location": 0, "destination": 1, "quantity": 1},
+                    {"location": 0, "destination": 1, "quantity": 0},
+                ]),
+            )
+            .unwrap_err(),
+            "cargo_manifest[1] quantity must be positive"
+        );
+        assert_eq!(sim.state(), &before);
+        assert_eq!(sim.committed.tick, Tick(0));
     }
 
     #[test]
@@ -524,7 +605,7 @@ mod test {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 1).unwrap();
         for _ in 0..4 {
-            sim.tick();
+            sim.tick(TickCommand::default()).unwrap();
         }
         send(&mut sim, "v1", 2).unwrap();
         assert_eq!(vessel(&sim, "v1"), transit(1, 2, 7));

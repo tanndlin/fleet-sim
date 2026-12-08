@@ -39,6 +39,7 @@ mod test {
     use super::*;
     use crate::commands::init_command::VesselInit;
     use crate::util::{LocationIndex, Tick};
+    use crate::world_state::DockCargo;
 
     #[test]
     fn parses_init() {
@@ -67,7 +68,27 @@ mod test {
     #[test]
     fn parses_tick() {
         let cmd: Command = r#"{"command":"tick","parameters":{}}"#.parse().unwrap();
-        assert_eq!(cmd, Command::Tick(TickCommand {}));
+        assert_eq!(cmd, Command::Tick(TickCommand::default()));
+    }
+
+    #[test]
+    fn parses_tick_with_cargo_manifest() {
+        let cmd: Command = r#"{"command":"tick","parameters":{
+            "cargo_manifest":[{"location":0,"destination":1,"quantity":2}]
+        }}"#
+        .parse()
+        .unwrap();
+
+        assert_eq!(
+            cmd,
+            Command::Tick(TickCommand {
+                cargo_manifest: vec![DockCargo {
+                    location: LocationIndex(0),
+                    destination: LocationIndex(1),
+                    quantity: 2,
+                }],
+            })
+        );
     }
 
     #[test]
