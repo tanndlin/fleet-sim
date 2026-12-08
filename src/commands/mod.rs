@@ -3,12 +3,19 @@ use std::str::FromStr;
 use serde::Deserialize;
 
 use crate::error::Error;
+use crate::util::{LocationIndex, Unchecked};
 
 pub use crate::commands::{
-    cargo_manifest_entry::CargoManifestEntry, dock_command::DockCommand,
-    get_state_command::GetStateCommand, init_command::InitCommand, load_command::LoadCommand,
-    set_destination_command::SetDestinationCommand, swap_command::SwapCommand,
-    tick_command::TickCommand, undock_command::UndockCommand, unload_command::UnloadCommand,
+    cargo_manifest_entry::CargoManifestEntry,
+    dock_command::DockCommand,
+    get_state_command::GetStateCommand,
+    init_command::{InitCommand, VesselInit},
+    load_command::LoadCommand,
+    set_destination_command::SetDestinationCommand,
+    swap_command::SwapCommand,
+    tick_command::TickCommand,
+    undock_command::UndockCommand,
+    unload_command::UnloadCommand,
 };
 
 mod cargo_manifest_entry;
@@ -41,6 +48,15 @@ pub enum Command {
     Swap(SwapCommand),
 }
 
+fn check_destination(
+    destination: LocationIndex<Unchecked>,
+    locations: usize,
+) -> Result<LocationIndex, Error> {
+    destination
+        .check(locations)
+        .ok_or(Error::DestinationOutOfRange(destination.get()))
+}
+
 impl FromStr for Command {
     type Err = Error;
 
@@ -52,7 +68,6 @@ impl FromStr for Command {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::commands::init_command::VesselInit;
     use crate::util::Tick;
 
     #[test]
@@ -72,7 +87,7 @@ mod test {
                 dock_throughput: vec![1, 2],
                 vessels: vec![VesselInit {
                     id: "a".to_string(),
-                    location: 1,
+                    location: LocationIndex::new(1),
                 }],
                 cargo_manifest: Vec::new(),
             })
@@ -97,8 +112,8 @@ mod test {
             cmd,
             Command::Tick(TickCommand {
                 cargo_manifest: vec![CargoManifestEntry {
-                    location: 0,
-                    destination: 1,
+                    location: LocationIndex::new(0),
+                    destination: LocationIndex::new(1),
                     quantity: 2,
                 }],
             })
@@ -122,7 +137,7 @@ mod test {
             cmd,
             Command::SetDestination(SetDestinationCommand {
                 vessel_id: "a".to_string(),
-                destination: 2,
+                destination: LocationIndex::new(2),
             })
         );
     }
@@ -162,7 +177,7 @@ mod test {
             cmd,
             Command::Load(LoadCommand {
                 vessel_id: "a".to_string(),
-                destination: 2,
+                destination: LocationIndex::new(2),
             })
         );
     }
@@ -176,7 +191,7 @@ mod test {
             cmd,
             Command::Unload(UnloadCommand {
                 vessel_id: "a".to_string(),
-                destination: 2,
+                destination: LocationIndex::new(2),
             })
         );
     }
@@ -192,8 +207,8 @@ mod test {
             cmd,
             Command::Swap(SwapCommand {
                 vessel_id: "a".to_string(),
-                load_destination: 1,
-                unload_destination: 2,
+                load_destination: LocationIndex::new(1),
+                unload_destination: LocationIndex::new(2),
             })
         );
     }

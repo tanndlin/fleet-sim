@@ -127,10 +127,10 @@ mod test {
     fn vessel_cargo_follows_state_fields() {
         let vessel = Vessel {
             state: VesselState::Idle {
-                location: LocationIndex::unchecked(0),
+                location: LocationIndex::assume_checked(0),
             },
             cargo: vec![Cargo {
-                destination: LocationIndex::unchecked(2),
+                destination: LocationIndex::assume_checked(2),
                 quantity: 1,
             }],
         };
@@ -143,8 +143,8 @@ mod test {
     /// In a real API this fn would take in `LocationIndex`s so its on the caller to enforce checked indices
     fn dock_cargo(location: usize, destination: usize, quantity: u64) -> DockCargo {
         DockCargo {
-            location: LocationIndex::unchecked(location),
-            destination: LocationIndex::unchecked(destination),
+            location: LocationIndex::assume_checked(location),
+            destination: LocationIndex::assume_checked(destination),
             quantity,
         }
     }
@@ -185,14 +185,14 @@ mod test {
     fn add_cargo_rejects_overflow_without_effect() {
         let mut vessel = Vessel {
             state: VesselState::Idle {
-                location: LocationIndex::unchecked(0),
+                location: LocationIndex::assume_checked(0),
             },
             cargo: vec![Cargo {
-                destination: LocationIndex::unchecked(1),
+                destination: LocationIndex::assume_checked(1),
                 quantity: u64::MAX,
             }],
         };
-        assert_eq!(vessel.add_cargo(LocationIndex::unchecked(1)), None);
+        assert_eq!(vessel.add_cargo(LocationIndex::assume_checked(1)), None);
         assert_eq!(vessel.cargo[0].quantity, u64::MAX);
     }
 
@@ -200,7 +200,7 @@ mod test {
     fn docked_vessel_format() {
         let vessel = Vessel {
             state: VesselState::Docked {
-                location: LocationIndex::unchecked(1),
+                location: LocationIndex::assume_checked(1),
             },
             cargo: Vec::new(),
         };
@@ -217,7 +217,10 @@ mod test {
             vessels: BTreeMap::new(),
             cargo: vec![dock_cargo(0, 2, 2), dock_cargo(0, 1, 1)],
         };
-        let (location, destination) = (LocationIndex::unchecked(0), LocationIndex::unchecked(2));
+        let (location, destination) = (
+            LocationIndex::assume_checked(0),
+            LocationIndex::assume_checked(2),
+        );
         assert!(state.remove_dock_cargo(location, destination));
         assert_eq!(state.cargo, vec![dock_cargo(0, 2, 1), dock_cargo(0, 1, 1)]);
         assert!(state.remove_dock_cargo(location, destination));
@@ -230,13 +233,13 @@ mod test {
     fn vessel_cargo_add_and_remove_keep_order() {
         let mut vessel = Vessel {
             state: VesselState::Idle {
-                location: LocationIndex::unchecked(0),
+                location: LocationIndex::assume_checked(0),
             },
             cargo: Vec::new(),
         };
-        vessel.add_cargo(LocationIndex::unchecked(2)).unwrap();
-        vessel.add_cargo(LocationIndex::unchecked(1)).unwrap();
-        vessel.add_cargo(LocationIndex::unchecked(2)).unwrap();
+        vessel.add_cargo(LocationIndex::assume_checked(2)).unwrap();
+        vessel.add_cargo(LocationIndex::assume_checked(1)).unwrap();
+        vessel.add_cargo(LocationIndex::assume_checked(2)).unwrap();
         assert_eq!(
             serde_json::to_value(&vessel.cargo).unwrap(),
             serde_json::json!([
@@ -244,9 +247,9 @@ mod test {
                 {"destination": 1, "quantity": 1},
             ])
         );
-        assert!(vessel.remove_cargo(LocationIndex::unchecked(1)));
-        assert!(!vessel.remove_cargo(LocationIndex::unchecked(1)));
-        vessel.add_cargo(LocationIndex::unchecked(1)).unwrap();
+        assert!(vessel.remove_cargo(LocationIndex::assume_checked(1)));
+        assert!(!vessel.remove_cargo(LocationIndex::assume_checked(1)));
+        vessel.add_cargo(LocationIndex::assume_checked(1)).unwrap();
         assert_eq!(
             serde_json::to_value(&vessel.cargo).unwrap(),
             serde_json::json!([
@@ -259,8 +262,8 @@ mod test {
     #[test]
     fn dock_cargo_field_order() {
         let cargo = DockCargo {
-            location: LocationIndex::unchecked(0),
-            destination: LocationIndex::unchecked(2),
+            location: LocationIndex::assume_checked(0),
+            destination: LocationIndex::assume_checked(2),
             quantity: 1,
         };
         assert_eq!(
