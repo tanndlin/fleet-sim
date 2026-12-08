@@ -64,8 +64,9 @@ mod test {
             written(&Response::Ok(WorldState {
                 tick: Tick(3),
                 vessels: BTreeMap::new(),
+                cargo: Vec::new(),
             })),
-            "{\"status\":\"ok\",\"payload\":{\"tick\":3,\"vessels\":{}}}\n"
+            "{\"status\":\"ok\",\"payload\":{\"tick\":3,\"vessels\":{},\"cargo\":[]}}\n"
         );
     }
 

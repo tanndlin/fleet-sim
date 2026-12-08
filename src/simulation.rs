@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::commands::{InitCommand, SetDestinationCommand};
 use crate::util::Tick;
-use crate::world_state::{VesselState, WorldState};
+use crate::world_state::{Vessel, VesselState, WorldState};
 
 pub struct Simulation {
     travel_times: Vec<Vec<Tick>>,
@@ -33,8 +33,11 @@ impl TryFrom<InitCommand> for Simulation {
             }
             states.insert(
                 vessel.id,
-                VesselState::Idle {
-                    location: vessel.location,
+                Vessel {
+                    state: VesselState::Idle {
+                        location: vessel.location,
+                    },
+                    cargo: Vec::new(),
                 },
             );
         }
@@ -42,6 +45,7 @@ impl TryFrom<InitCommand> for Simulation {
         let committed = WorldState {
             tick: Tick(0),
             vessels: states,
+            cargo: Vec::new(),
         };
         Ok(Self {
             travel_times,
@@ -65,20 +69,18 @@ impl Simulation {
             destination,
         } = command;
 
-        let location = match self.committed.vessels.get(&vessel_id) {
+        let location = match self.committed.vessels.get(&vessel_id).map(|v| v.state) {
             None => return Err(format!("unknown vessel {vessel_id}")),
             Some(VesselState::Transit { .. }) => {
                 return Err(format!("vessel {vessel_id} is not idle"));
             }
-            Some(VesselState::Idle { location }) => *location,
+            Some(VesselState::Idle { location }) => location,
         };
         if destination.0 >= self.travel_times.len() {
             return Err(format!("destination {} is out of range", destination.0));
         }
         if destination == location {
-            self.planned
-                .vessels
-                .insert(vessel_id, VesselState::Idle { location });
+            self.plan_state(&vessel_id, VesselState::Idle { location });
             return Ok(&self.planned);
         }
 
@@ -91,8 +93,8 @@ impl Simulation {
             .map(Tick)
             .ok_or_else(|| format!("arrival tick for vessel {vessel_id} overflows"))?;
 
-        self.planned.vessels.insert(
-            vessel_id,
+        self.plan_state(
+            &vessel_id,
             VesselState::Transit {
                 from: location,
                 to: destination,
@@ -104,20 +106,27 @@ impl Simulation {
 
     pub fn tick(&mut self) -> &WorldState {
         let tick = Tick(self.planned.tick.0 + 1);
-        for state in self.planned.vessels.values_mut() {
+        for vessel in self.planned.vessels.values_mut() {
             if let VesselState::Transit {
                 to,
                 arrives_at_tick,
                 ..
-            } = *state
+            } = vessel.state
                 && arrives_at_tick == tick
             {
-                *state = VesselState::Idle { location: to };
+                vessel.state = VesselState::Idle { location: to };
             }
         }
         self.planned.tick = tick;
         self.committed = self.planned.clone();
         &self.planned
+    }
+
+    /// Keeps the vessel's planned cargo.
+    fn plan_state(&mut self, vessel_id: &str, state: VesselState) {
+        if let Some(vessel) = self.planned.vessels.get_mut(vessel_id) {
+            vessel.state = state;
+        }
     }
 }
 
@@ -170,7 +179,7 @@ mod test {
     }
 
     fn vessel(sim: &Simulation, id: &str) -> VesselState {
-        sim.state().vessels[id]
+        sim.state().vessels[id].state
     }
 
     fn idle(location: usize) -> VesselState {
@@ -258,7 +267,7 @@ mod test {
         let mut sim = two_vessels();
         send(&mut sim, "v1", 2).unwrap();
         assert_eq!(vessel(&sim, "v1"), transit(0, 2, 7));
-        assert_eq!(sim.committed.vessels["v1"], idle(0));
+        assert_eq!(sim.committed.vessels["v1"].state, idle(0));
     }
 
     #[test]

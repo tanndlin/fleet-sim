@@ -13,22 +13,22 @@ const EXAMPLE_STEPS: &[Step] = &[
     Step {
         note: "init with 3 locations and 2 vessels",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,4,7],[4,0,3],[7,3,0]],"vessels":[{"id":"v1","location":0},{"id":"v2","location":2}]}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "send v1 to location 2",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":2}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":2,"arrives_at_tick":7},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":2,"arrives_at_tick":7,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "override v1 to location 1 (still valid before tick)",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":1}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "tick 1 commits destination 1",
         command: r#"{"command":"tick","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "rejected: v1 is committed to transit since last tick",
@@ -38,22 +38,22 @@ const EXAMPLE_STEPS: &[Step] = &[
     Step {
         note: "tick 2: v1 still in transit",
         command: r#"{"command":"tick","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":2,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":2,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "tick 3: v1 still in transit",
         command: r#"{"command":"tick","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":3,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":3,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":4,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "tick 4: v1 arrives at location 1 and reports idle",
         command: r#"{"command":"tick","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":4,"vessels":{"v1":{"state":"idle","location":1},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":4,"vessels":{"v1":{"state":"idle","location":1,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "v1 arrived, so it can be commanded on the same tick",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":2}}"#,
-        response: r#"{"status":"ok","payload":{"tick":4,"vessels":{"v1":{"state":"transit","from":1,"to":2,"arrives_at_tick":7},"v2":{"state":"idle","location":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":4,"vessels":{"v1":{"state":"transit","from":1,"to":2,"arrives_at_tick":7,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
 ];
 
@@ -61,17 +61,17 @@ const NOT_IDLE_NAMES_VESSEL_STEPS: &[Step] = &[
     Step {
         note: "init with 2 locations and 2 vessels",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0},{"id":"v2","location":1}]}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0},"v2":{"state":"idle","location":1}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":1,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "send v2 to location 0",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v2","destination":0}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0},"v2":{"state":"transit","from":1,"to":0,"arrives_at_tick":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"transit","from":1,"to":0,"arrives_at_tick":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "tick 1 commits v2 to transit",
         command: r#"{"command":"tick","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"idle","location":0},"v2":{"state":"transit","from":1,"to":0,"arrives_at_tick":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":1,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"transit","from":1,"to":0,"arrives_at_tick":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "rejected: error names v2",
@@ -84,22 +84,22 @@ const SET_DESTINATION_TO_CURRENT_LOCATION_STEPS: &[Step] = &[
     Step {
         note: "init with 2 locations and 1 vessel",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "no-op: v1 is already at location 0",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":0}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "send v1 to location 1",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":1}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":2}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"transit","from":0,"to":1,"arrives_at_tick":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "sending v1 back to location 0 cancels the planned trip",
         command: r#"{"command":"set_destination","parameters":{"vessel_id":"v1","destination":0}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
 ];
 
@@ -112,7 +112,7 @@ const INIT_FIRST_AND_ONCE_STEPS: &[Step] = &[
     Step {
         note: "init",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "rejected: second init",
@@ -122,7 +122,7 @@ const INIT_FIRST_AND_ONCE_STEPS: &[Step] = &[
     Step {
         note: "state is unchanged by the rejected init",
         command: r#"{"command":"get_state","parameters":{}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
 ];
 
@@ -135,7 +135,7 @@ const FAILED_INIT_CAN_BE_RETRIED_STEPS: &[Step] = &[
     Step {
         note: "corrected init succeeds",
         command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
-        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0}}}}"#,
+        response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
 ];
 
