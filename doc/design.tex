@@ -67,8 +67,20 @@
         \item Every location has a dock.
         \item Any number of vessels may be docked at the same dock.
         \item Docks have limited throughput, which is the maximum number of cargo operations a dock can do in a single tick.
-        \item Each dock's throughput is set by \texttt{dock\_throughput[location]} in \texttt{init}. The count covers all vessels at that dock and resets on every \texttt{tick}.
-        \item Each \texttt{load}, \texttt{unload} and \texttt{swap} counts as one operation, even when it undoes an earlier one: loading and then unloading the same cargo counts as two.
+        \item Each dock's throughput is set by \texttt{dock\_throughput[location]} in \texttt{init}.
+        \item A dock's operation count is the fewest operations that turn the \textbf{committed} cargo of the vessels docked there into their \textbf{planned} cargo. It covers every vessel whose \textbf{committed state} is docked at that dock, including one that is undocking.
+        \begin{itemize}
+            \item For each vessel, $L$ is the number of units it gains and $U$ the number it loses, compared per destination.
+            \item A load and an unload can pair into one \texttt{swap}, so the vessel needs $\max(L, U)$ operations.
+            \item The dock's count is the sum over its vessels.
+        \end{itemize}
+        \item A \texttt{load}, \texttt{unload} or \texttt{swap} is rejected if the dock's count after it would exceed the dock's throughput. The \texttt{<n>} in the error is that count.
+        \item Only the result counts, not the commands that produced it:
+        \begin{itemize}
+            \item Loading and then unloading the same cargo is zero operations, and frees the operation the load used.
+            \item A separate \texttt{load} and \texttt{unload} on the same vessel is one operation, the same as a \texttt{swap}.
+        \end{itemize}
+        \item The count is zero after every \texttt{tick}, because the \textbf{committed} and \textbf{planned} cargo are the same.
         \item Cargo is represented by its destination. There is no distinction between 2 cargo with the same destination.
         \item Vessels load from dock inventory, and can unload at \textit{any} dock.
         \item Cargo enters dock inventory through \texttt{cargo\_manifest} on \texttt{init} and \texttt{tick}.
@@ -387,14 +399,14 @@
                 \item The vessel must be docked in both its \textbf{committed state} and its \textbf{planned state}.
                 \item The \texttt{destination} must be a valid location index.
                 \item The dock at the vessel's \textbf{committed} location must have at least one cargo for \texttt{destination} in its \textbf{planned} inventory.
-                \item The dock must not have reached its throughput limit for this tick.
+                \item The dock's operation count after the command must not exceed its throughput.
             \end{itemize}
 
         \subsubsection{Effects}
             \begin{itemize}
                 \item Removes one cargo for \texttt{destination} from the dock's inventory in the \textbf{planned state}.
                 \item Adds one cargo for \texttt{destination} to the vessel's inventory in the \textbf{planned state}.
-                \item Counts as one operation against the dock's throughput for this tick.
+                \item Changes the dock's operation count by at most one; see Docks.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -432,7 +444,7 @@
                 \item The vessel must be docked in both its \textbf{committed state} and its \textbf{planned state}.
                 \item The \texttt{destination} must be a valid location index.
                 \item The vessel must have at least one cargo for \texttt{destination} in its \textbf{planned} inventory.
-                \item The dock must not have reached its throughput limit for this tick.
+                \item The dock's operation count after the command must not exceed its throughput.
             \end{itemize}
 
         \subsubsection{Effects}
@@ -440,7 +452,7 @@
                 \item Removes one cargo for \texttt{destination} from the vessel's inventory in the \textbf{planned state}.
                 \item If \texttt{destination} is the vessel's \textbf{committed} location, the cargo is delivered and removed from the simulation.
                 \item Otherwise, adds one cargo for \texttt{destination} to the dock's inventory in the \textbf{planned state}.
-                \item Counts as one operation against the dock's throughput for this tick.
+                \item Changes the dock's operation count by at most one; see Docks.
             \end{itemize}
 
         \subsubsection{Errors}
@@ -471,7 +483,7 @@
 
     \subsection{swap}
         \textbf{Simultaneous load and unload}.
-        Counts as a single operation out of the dock's throughput.
+        Counts as a single operation, the same as a \texttt{load} and an \texttt{unload} on the same vessel.
 
         \subsubsection{Preconditions}
             \begin{itemize}
@@ -480,7 +492,7 @@
                 \item \texttt{load\_destination} and \texttt{unload\_destination} must be valid location indices.
                 \item The dock at the vessel's \textbf{committed} location must have at least one cargo for \texttt{load\_destination} in its \textbf{planned} inventory.
                 \item The vessel must have at least one cargo for \texttt{unload\_destination} in its \textbf{planned} inventory.
-                \item The dock must not have reached its throughput limit for this tick.
+                \item The dock's operation count after the command must not exceed its throughput.
             \end{itemize}
 
         \subsubsection{Effects}
@@ -488,7 +500,7 @@
                 \item Applies the effects of \texttt{load} for \texttt{load\_destination} and \texttt{unload} for \texttt{unload\_destination}.
                 \item Both are checked against the \textbf{planned state} from before the swap, so a cargo unloaded by a swap cannot be loaded by the same swap.
                 \item Either both apply or neither does.
-                \item Counts as one operation against the dock's throughput for this tick.
+                \item Changes the dock's operation count by at most one; see Docks.
             \end{itemize}
 
         \subsubsection{Errors}

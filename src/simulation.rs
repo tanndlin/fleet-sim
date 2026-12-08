@@ -6,13 +6,11 @@ use crate::commands::{
 };
 use crate::error::Error;
 use crate::util::{LocationIndex, Tick};
-use crate::world_state::{DockCargo, Vessel, VesselState, WorldState};
+use crate::world_state::{Cargo, DockCargo, Vessel, VesselState, WorldState};
 
 pub struct Simulation {
     travel_times: Vec<Vec<Tick>>,
     dock_throughput: Vec<u32>,
-    /// Cargo operations each dock has done since the last tick.
-    operations: Vec<u32>,
     committed: WorldState,
     planned: WorldState,
 }
@@ -69,7 +67,6 @@ impl TryFrom<InitCommand> for Simulation {
             add_dock_cargo(&mut committed, cargo)?;
         }
         Ok(Self {
-            operations: vec![0; travel_times.len()],
             travel_times,
             dock_throughput,
             planned: committed.clone(),
@@ -240,7 +237,7 @@ impl Simulation {
                 )?;
             }
         }
-        self.use_operation(location)?;
+        self.check_throughput(&next, location)?;
         self.planned = next;
         Ok(&self.planned)
     }
@@ -258,17 +255,23 @@ impl Simulation {
         }
     }
 
-    fn use_operation(&mut self, location: LocationIndex) -> Result<(), Error> {
-        let used = self.operations[location.get()];
+    /// Counts the operations needed to reach `next` from the committed cargo of every vessel docked at `location`.
+    fn check_throughput(&self, next: &WorldState, location: LocationIndex) -> Result<(), Error> {
+        let operations: u64 = self
+            .committed
+            .vessels
+            .iter()
+            .filter(|(_, vessel)| vessel.state == VesselState::Docked { location })
+            .map(|(id, vessel)| operations(&vessel.cargo, &next.vessels[id].cargo))
+            .sum();
         let throughput = self.dock_throughput[location.get()];
-        if used >= throughput {
+        if operations > u64::from(throughput) {
             return Err(Error::ThroughputExceeded {
-                operations: u64::from(used) + 1,
+                operations,
                 throughput,
                 location: location.get(),
             });
         }
-        self.operations[location.get()] = used + 1;
         Ok(())
     }
 
@@ -300,7 +303,6 @@ impl Simulation {
             add_dock_cargo(&mut next, cargo)?;
         }
         next.tick = tick;
-        self.operations.fill(0);
         self.planned = next;
         self.committed = self.planned.clone();
         Ok(&self.planned)
@@ -316,6 +318,25 @@ impl Simulation {
             vessel.state = state;
         }
     }
+}
+
+/// Fewest operations that turn `from` into `to`, pairing each load with an unload as one swap.
+fn operations(from: &[Cargo], to: &[Cargo]) -> u64 {
+    let quantity = |cargo: &[Cargo], destination| {
+        cargo
+            .iter()
+            .find(|c| c.destination == destination)
+            .map_or(0, |c| c.quantity)
+    };
+    let loads: u64 = to
+        .iter()
+        .map(|c| c.quantity.saturating_sub(quantity(from, c.destination)))
+        .sum();
+    let unloads: u64 = from
+        .iter()
+        .map(|c| c.quantity.saturating_sub(quantity(to, c.destination)))
+        .sum();
+    loads.max(unloads)
 }
 
 fn add_dock_cargo(state: &mut WorldState, cargo: DockCargo) -> Result<(), Error> {
@@ -1241,7 +1262,7 @@ mod test {
     }
 
     #[test]
-    fn unload_returns_cargo_to_dock_as_another_operation() {
+    fn unload_of_loaded_cargo_cancels_the_load() {
         let mut sim = cargo_sim();
         load(&mut sim, "v1", 2).unwrap();
         unload(&mut sim, "v1", 2).unwrap();
@@ -1253,8 +1274,10 @@ mod test {
                 {"location": 0, "destination": 1, "quantity": 1},
             ])
         );
+        load(&mut sim, "v1", 2).unwrap();
+        load(&mut sim, "v1", 1).unwrap();
         assert_eq!(
-            load(&mut sim, "v1", 1).unwrap_err(),
+            load(&mut sim, "v1", 2).unwrap_err(),
             Error::ThroughputExceeded {
                 operations: 3,
                 throughput: 2,
@@ -1382,9 +1405,43 @@ mod test {
             dock_cargo(&sim),
             json!([{"location": 0, "destination": 2, "quantity": 2}])
         );
-        load(&mut sim, "v1", 2).unwrap();
+        load(&mut sim, "v2", 2).unwrap();
         assert_eq!(
-            load(&mut sim, "v1", 2).unwrap_err(),
+            load(&mut sim, "v2", 2).unwrap_err(),
+            Error::ThroughputExceeded {
+                operations: 3,
+                throughput: 2,
+                location: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn separate_load_and_unload_count_as_one_swap() {
+        let mut sim = cargo_sim();
+        load(&mut sim, "v1", 2).unwrap();
+        next_tick(&mut sim);
+        load(&mut sim, "v1", 1).unwrap();
+        unload(&mut sim, "v1", 2).unwrap();
+        load(&mut sim, "v2", 2).unwrap();
+        assert_eq!(
+            load(&mut sim, "v2", 2).unwrap_err(),
+            Error::ThroughputExceeded {
+                operations: 3,
+                throughput: 2,
+                location: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn undocking_vessel_transfers_still_count() {
+        let mut sim = cargo_sim();
+        load(&mut sim, "v1", 2).unwrap();
+        undock(&mut sim, "v1").unwrap();
+        load(&mut sim, "v2", 2).unwrap();
+        assert_eq!(
+            load(&mut sim, "v2", 1).unwrap_err(),
             Error::ThroughputExceeded {
                 operations: 3,
                 throughput: 2,
