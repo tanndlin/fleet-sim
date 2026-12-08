@@ -2,6 +2,8 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 
+use crate::error::Error;
+
 pub use crate::commands::{
     cargo_manifest_entry::CargoManifestEntry, dock_command::DockCommand,
     get_state_command::GetStateCommand, init_command::InitCommand, load_command::LoadCommand,
@@ -40,10 +42,10 @@ pub enum Command {
 }
 
 impl FromStr for Command {
-    type Err = String;
+    type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        serde_json::from_str(s).map_err(|e| format!("invalid command: {e}"))
+        serde_json::from_str(s).map_err(|e| Error::InvalidCommand(e.to_string()))
     }
 }
 

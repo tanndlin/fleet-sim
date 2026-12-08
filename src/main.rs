@@ -1,11 +1,13 @@
 use std::io::{self, BufRead, Write};
 
 use crate::commands::Command;
-use crate::response::{ErrorPayload, Response};
+use crate::error::Error;
+use crate::response::Response;
 use crate::simulation::Simulation;
 use crate::world_state::WorldState;
 
 mod commands;
+mod error;
 mod response;
 mod simulation;
 mod util;
@@ -42,23 +44,23 @@ fn wait_for_init(
     for line in lines {
         let result = match line?.parse::<Command>() {
             Ok(Command::Init(command)) => Simulation::try_from(command),
-            Ok(_) => Err("simulation not initialized".to_string()),
-            Err(message) => Err(message),
+            Ok(_) => Err(Error::NotInitialized),
+            Err(error) => Err(error),
         };
         match result {
             Ok(simulation) => {
                 Response::Ok(simulation.state().clone()).write_to(&mut *output)?;
                 return Ok(Some(simulation));
             }
-            Err(message) => Response::Error(message.into()).write_to(&mut *output)?,
+            Err(error) => Response::from(Err(error)).write_to(&mut *output)?,
         }
     }
     Ok(None)
 }
 
-fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, ErrorPayload> {
+fn handle_input(simulation: &mut Simulation, line: &str) -> Result<WorldState, Error> {
     let state = match line.parse::<Command>()? {
-        Command::Init(_) => return Err("simulation already initialized".into()),
+        Command::Init(_) => return Err(Error::AlreadyInitialized),
         Command::Tick(command) => simulation.tick(command)?,
         Command::SetDestination(command) => simulation.set_destination(command)?,
         Command::GetState(_) => simulation.state(),

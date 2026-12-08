@@ -2,6 +2,7 @@ use std::io::{self, Write};
 
 use serde::Serialize;
 
+use crate::error::Error;
 use crate::world_state::WorldState;
 
 #[derive(Serialize)]
@@ -19,11 +20,13 @@ impl Response {
     }
 }
 
-impl From<Result<WorldState, ErrorPayload>> for Response {
-    fn from(result: Result<WorldState, ErrorPayload>) -> Self {
+impl From<Result<WorldState, Error>> for Response {
+    fn from(result: Result<WorldState, Error>) -> Self {
         match result {
             Ok(state) => Response::Ok(state),
-            Err(err) => Response::Error(err),
+            Err(error) => Response::Error(ErrorPayload {
+                message: error.to_string(),
+            }),
         }
     }
 }
@@ -31,18 +34,6 @@ impl From<Result<WorldState, ErrorPayload>> for Response {
 #[derive(Serialize)]
 pub struct ErrorPayload {
     pub message: String,
-}
-
-impl From<String> for ErrorPayload {
-    fn from(message: String) -> Self {
-        ErrorPayload { message }
-    }
-}
-
-impl From<&str> for ErrorPayload {
-    fn from(message: &str) -> Self {
-        message.to_string().into()
-    }
 }
 
 #[cfg(test)]
@@ -73,8 +64,8 @@ mod test {
     #[test]
     fn error_response_format() {
         assert_eq!(
-            written(&Response::Error("bad input".into())),
-            "{\"status\":\"error\",\"payload\":{\"message\":\"bad input\"}}\n"
+            written(&Response::from(Err(Error::NotInitialized))),
+            "{\"status\":\"error\",\"payload\":{\"message\":\"simulation not initialized\"}}\n"
         );
     }
 }
