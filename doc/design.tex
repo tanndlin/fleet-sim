@@ -21,7 +21,7 @@
 
 \subsection{Engine}
     \begin{itemize}
-        \item Calculates the state of the world/simulation discretely every tick with a time step of $T$.
+        \item Advances the simulation in discrete ticks; each \texttt{tick} command is one time step.
         \item Takes commands in JSON format from \texttt{stdin} and responds to commands through \texttt{stdout}.
         \item Commands are executed in the order they are received.
         \item The \textbf{Planned State} is updated before the response is written.
@@ -34,8 +34,7 @@
         
         \begin{itemize}
             \item \textbf{Committed State}: The discrete state of the world at a given tick, once committed, this state cannot change any further.
-            \item \textbf{Planned State}: The continuous state of the simulation derived from the last committed state, plus any
-        new commands given from \texttt{stdin}. This state becomes the new committed state once \texttt{tick} is called.
+            \item \textbf{Planned State}: The last committed state with every command accepted since then applied. This state becomes the new committed state once \texttt{tick} is called.
         \end{itemize}
     
     \subsubsection{Ticks}
@@ -48,17 +47,18 @@
         \end{itemize}
  
 \section{Vessels}
-    \textbf{The main focus of the simulation}. Vessels are the agents that the engine creates, manipulates, and destroys.
+    \textbf{The main focus of the simulation}. Vessels are the agents the engine moves and loads. They are created by \texttt{init} and are never added or removed afterwards.
     \begin{itemize}
-        \item A vessel that is \texttt{idle} can be commanded.
-        \item A vessel only becomes idle if it reported itself as \texttt{idle} at the last \textbf{committed state}.
-        \item A vessel that is \texttt{idle} and is not commanded between 2 \textbf{committed states} stays \texttt{idle}.
-        \item A vessel that is \texttt{idle} may be commanded as many times as the user wants during that \textbf{planned state}.
+        \item A vessel is in one of three states: \texttt{idle} at a location, docked at a location, or in \texttt{transit} between two locations.
+        \item Which commands a vessel accepts depends on its \textbf{committed state}:
         \begin{itemize}
-            \item Each following \texttt{set\_destination} command in the same \textbf{planned state} overrides the last one, and
-            updates the \textbf{planned state}.
+            \item \texttt{idle}: \texttt{set\_destination} and \texttt{dock}.
+            \item docked: \texttt{undock}, \texttt{load}, \texttt{unload} and \texttt{swap}.
+            \item \texttt{transit}: none. Every command for the vessel reports an error and has no effect.
         \end{itemize}
-        \item A \texttt{set\_destination} command on a vessel in \texttt{transit} will report an error, and will have no effect on the state.
+        \item \texttt{dock} on a docked vessel and \texttt{undock} on an \texttt{idle} vessel are also accepted, to cancel a pending command or as no-ops; see Section~\ref{sec:decisions}.
+        \item A vessel may be commanded as many times as the user wants before the next \texttt{tick}. Each \texttt{set\_destination}, \texttt{dock} or \texttt{undock} replaces whatever earlier commands in the same tick planned for the vessel.
+        \item A vessel that is not commanded between 2 \textbf{committed states} keeps its state, except that a vessel in \texttt{transit} becomes \texttt{idle} at its destination on its \texttt{arrives\_at\_tick}.
     \end{itemize}
 
 \section{Docks}
@@ -314,7 +314,7 @@
             \begin{itemize}
                 \item The \texttt{vessel\_id} must be a valid, known id.
                 \item The specified vessel must have a \textbf{committed state} of \texttt{idle}.
-                \item The destination must be in range of the specified vessel.
+                \item The destination must be a valid location index.
             \end{itemize}
 
         \subsubsection{Effects}
