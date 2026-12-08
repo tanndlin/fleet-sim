@@ -12,7 +12,7 @@ struct Step {
 const EXAMPLE_STEPS: &[Step] = &[
     Step {
         note: "init with 3 locations and 2 vessels",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,4,7],[4,0,3],[7,3,0]],"vessels":[{"id":"v1","location":0},{"id":"v2","location":2}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,4,7],[4,0,3],[7,3,0]],"dock_throughput":[1,1,1],"vessels":[{"id":"v1","location":0},{"id":"v2","location":2}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":2,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
@@ -60,7 +60,7 @@ const EXAMPLE_STEPS: &[Step] = &[
 const NOT_IDLE_NAMES_VESSEL_STEPS: &[Step] = &[
     Step {
         note: "init with 2 locations and 2 vessels",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0},{"id":"v2","location":1}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0},{"id":"v2","location":1}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]},"v2":{"state":"idle","location":1,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
@@ -83,7 +83,7 @@ const NOT_IDLE_NAMES_VESSEL_STEPS: &[Step] = &[
 const SET_DESTINATION_TO_CURRENT_LOCATION_STEPS: &[Step] = &[
     Step {
         note: "init with 2 locations and 1 vessel",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
@@ -111,12 +111,12 @@ const INIT_FIRST_AND_ONCE_STEPS: &[Step] = &[
     },
     Step {
         note: "init",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
     Step {
         note: "rejected: second init",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":1}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":1}]}}"#,
         response: r#"{"status":"error","payload":{"message":"simulation already initialized"}}"#,
     },
     Step {
@@ -129,12 +129,12 @@ const INIT_FIRST_AND_ONCE_STEPS: &[Step] = &[
 const FAILED_INIT_CAN_BE_RETRIED_STEPS: &[Step] = &[
     Step {
         note: "rejected: invalid travel_times",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,5]],"vessels":[{"id":"v1","location":0}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,5]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0}]}}"#,
         response: r#"{"status":"error","payload":{"message":"travel_times[1][1] must be 0"}}"#,
     },
     Step {
         note: "corrected init succeeds",
-        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"vessels":[{"id":"v1","location":0}]}}"#,
+        command: r#"{"command":"init","parameters":{"travel_times":[[0,2],[2,0]],"dock_throughput":[1,1],"vessels":[{"id":"v1","location":0}]}}"#,
         response: r#"{"status":"ok","payload":{"tick":0,"vessels":{"v1":{"state":"idle","location":0,"cargo":[]}},"cargo":[]}}"#,
     },
 ];

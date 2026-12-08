@@ -44,6 +44,7 @@ mod test {
     fn parses_init() {
         let cmd: Command = r#"{"command":"init","parameters":{
             "travel_times":[[0,3],[3,0]],
+            "dock_throughput":[1,2],
             "vessels":[{"id":"a","location":1}]
         }}"#
         .parse()
@@ -53,10 +54,12 @@ mod test {
             cmd,
             Command::Init(InitCommand {
                 travel_times: vec![vec![Tick(0), Tick(3)], vec![Tick(3), Tick(0)]],
+                dock_throughput: vec![1, 2],
                 vessels: vec![VesselInit {
                     id: "a".to_string(),
                     location: LocationIndex(1),
                 }],
+                cargo_manifest: Vec::new(),
             })
         );
     }

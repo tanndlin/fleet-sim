@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 
 use crate::commands::{InitCommand, SetDestinationCommand};
 use crate::util::Tick;
-use crate::world_state::{Vessel, VesselState, WorldState};
+use crate::world_state::{DockCargo, Vessel, VesselState, WorldState};
 
 pub struct Simulation {
     travel_times: Vec<Vec<Tick>>,
+    #[expect(dead_code, reason = "read by dock operations")]
+    dock_throughput: Vec<u32>,
     committed: WorldState,
     planned: WorldState,
 }
@@ -16,9 +18,17 @@ impl TryFrom<InitCommand> for Simulation {
     fn try_from(command: InitCommand) -> Result<Self, Self::Error> {
         let InitCommand {
             travel_times,
+            dock_throughput,
             vessels,
+            cargo_manifest,
         } = command;
         validate_travel_times(&travel_times)?;
+        if dock_throughput.len() != travel_times.len() {
+            return Err(format!(
+                "dock_throughput must have {} entries",
+                travel_times.len()
+            ));
+        }
 
         let mut states = BTreeMap::new();
         for vessel in vessels {
@@ -42,13 +52,19 @@ impl TryFrom<InitCommand> for Simulation {
             );
         }
 
-        let committed = WorldState {
+        validate_cargo_manifest(&cargo_manifest, travel_times.len())?;
+
+        let mut committed = WorldState {
             tick: Tick(0),
             vessels: states,
             cargo: Vec::new(),
         };
+        for cargo in cargo_manifest {
+            committed.add_dock_cargo(cargo);
+        }
         Ok(Self {
             travel_times,
+            dock_throughput,
             planned: committed.clone(),
             committed,
         })
@@ -151,6 +167,31 @@ fn validate_travel_times(travel_times: &[Vec<Tick>]) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_cargo_manifest(manifest: &[DockCargo], locations: usize) -> Result<(), String> {
+    for (i, cargo) in manifest.iter().enumerate() {
+        let (location, destination) = (cargo.location.0, cargo.destination.0);
+        if location >= locations {
+            return Err(format!(
+                "cargo_manifest[{i}] location {location} is out of range"
+            ));
+        }
+        if destination >= locations {
+            return Err(format!(
+                "cargo_manifest[{i}] destination {destination} is out of range"
+            ));
+        }
+        if destination == location {
+            return Err(format!(
+                "cargo_manifest[{i}] destination must differ from location"
+            ));
+        }
+        if cargo.quantity == 0 {
+            return Err(format!("cargo_manifest[{i}] quantity must be positive"));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod test {
     use serde_json::{Value, json};
@@ -165,6 +206,7 @@ mod test {
     fn two_vessels() -> Simulation {
         init(json!({
             "travel_times": [[0, 4, 7], [4, 0, 3], [7, 3, 0]],
+            "dock_throughput": [1, 1, 1],
             "vessels": [{"id": "v1", "location": 0}, {"id": "v2", "location": 2}],
         }))
         .unwrap()
@@ -211,7 +253,7 @@ mod test {
     #[test]
     fn init_rejects_empty_travel_times() {
         assert_eq!(
-            init_error(json!({"travel_times": [], "vessels": []})),
+            init_error(json!({"travel_times": [], "dock_throughput": [], "vessels": []})),
             "travel_times must not be empty"
         );
     }
@@ -219,7 +261,9 @@ mod test {
     #[test]
     fn init_rejects_non_square_travel_times() {
         assert_eq!(
-            init_error(json!({"travel_times": [[0, 1], [1]], "vessels": []})),
+            init_error(
+                json!({"travel_times": [[0, 1], [1]], "dock_throughput": [1, 1], "vessels": []})
+            ),
             "travel_times must be an NxN matrix"
         );
     }
@@ -227,7 +271,9 @@ mod test {
     #[test]
     fn init_rejects_nonzero_diagonal() {
         assert_eq!(
-            init_error(json!({"travel_times": [[0, 1], [1, 2]], "vessels": []})),
+            init_error(
+                json!({"travel_times": [[0, 1], [1, 2]], "dock_throughput": [1, 1], "vessels": []})
+            ),
             "travel_times[1][1] must be 0"
         );
     }
@@ -235,7 +281,9 @@ mod test {
     #[test]
     fn init_rejects_zero_off_diagonal() {
         assert_eq!(
-            init_error(json!({"travel_times": [[0, 0], [1, 0]], "vessels": []})),
+            init_error(
+                json!({"travel_times": [[0, 0], [1, 0]], "dock_throughput": [1, 1], "vessels": []})
+            ),
             "travel_times[0][1] must be positive"
         );
     }
@@ -245,6 +293,7 @@ mod test {
         assert_eq!(
             init_error(json!({
                 "travel_times": [[0, 1], [1, 0]],
+                "dock_throughput": [1, 1],
                 "vessels": [{"id": "v1", "location": 0}, {"id": "v1", "location": 1}],
             })),
             "duplicate vessel id v1"
@@ -256,9 +305,98 @@ mod test {
         assert_eq!(
             init_error(json!({
                 "travel_times": [[0, 1], [1, 0]],
+                "dock_throughput": [1, 1],
                 "vessels": [{"id": "v1", "location": 2}],
             })),
             "vessel v1 location 2 is out of range"
+        );
+    }
+
+    fn init_with_manifest(manifest: Value) -> Result<Simulation, String> {
+        let mut parameters = json!({
+            "travel_times": [[0, 1], [1, 0]],
+            "dock_throughput": [1, 1],
+            "vessels": [],
+        });
+        parameters["cargo_manifest"] = manifest;
+        init(parameters)
+    }
+
+    #[test]
+    fn init_rejects_dock_throughput_length_mismatch() {
+        assert_eq!(
+            init_error(json!({
+                "travel_times": [[0, 1], [1, 0]],
+                "dock_throughput": [1],
+                "vessels": [],
+            })),
+            "dock_throughput must have 2 entries"
+        );
+    }
+
+    #[test]
+    fn init_without_manifest_has_no_dock_cargo() {
+        assert_eq!(two_vessels().state().cargo, Vec::new());
+    }
+
+    #[test]
+    fn init_adds_manifest_to_docks_in_order() {
+        let sim = init_with_manifest(json!([
+            {"location": 0, "destination": 1, "quantity": 2},
+            {"location": 1, "destination": 0, "quantity": 1},
+            {"location": 0, "destination": 1, "quantity": 3},
+        ]))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&sim.state().cargo).unwrap(),
+            json!([
+                {"location": 0, "destination": 1, "quantity": 5},
+                {"location": 1, "destination": 0, "quantity": 1},
+            ])
+        );
+        assert_eq!(sim.committed, sim.planned);
+    }
+
+    #[test]
+    fn init_rejects_manifest_location_out_of_range() {
+        assert_eq!(
+            init_with_manifest(json!([
+                {"location": 0, "destination": 1, "quantity": 1},
+                {"location": 2, "destination": 1, "quantity": 1},
+            ]))
+            .err()
+            .unwrap(),
+            "cargo_manifest[1] location 2 is out of range"
+        );
+    }
+
+    #[test]
+    fn init_rejects_manifest_destination_out_of_range() {
+        assert_eq!(
+            init_with_manifest(json!([{"location": 0, "destination": 2, "quantity": 1}]))
+                .err()
+                .unwrap(),
+            "cargo_manifest[0] destination 2 is out of range"
+        );
+    }
+
+    #[test]
+    fn init_rejects_manifest_destination_at_location() {
+        assert_eq!(
+            init_with_manifest(json!([{"location": 1, "destination": 1, "quantity": 1}]))
+                .err()
+                .unwrap(),
+            "cargo_manifest[0] destination must differ from location"
+        );
+    }
+
+    #[test]
+    fn init_rejects_manifest_zero_quantity() {
+        assert_eq!(
+            init_with_manifest(json!([{"location": 0, "destination": 1, "quantity": 0}]))
+                .err()
+                .unwrap(),
+            "cargo_manifest[0] quantity must be positive"
         );
     }
 
@@ -332,6 +470,7 @@ mod test {
     fn set_destination_rejects_arrival_tick_overflow() {
         let mut sim = init(json!({
             "travel_times": [[0, u64::MAX], [1, 0]],
+            "dock_throughput": [1, 1],
             "vessels": [{"id": "v1", "location": 0}],
         }))
         .unwrap();
